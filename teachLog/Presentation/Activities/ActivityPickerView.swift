@@ -1,0 +1,74 @@
+import SwiftUI
+
+struct ActivityPickerView: View {
+    @Bindable var model: ActivityPickerModel
+    let onSelect: (ActivityDefinition) async -> String?
+    @Environment(\.dismiss) private var dismiss
+    @State private var submitting = false
+    @State private var selectionError: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if model.canChangeContext {
+                    Section("Contexto docente") {
+                        Picker("Curso y grupo", selection: $model.contextID) {
+                            Text("Seleccionar contexto").tag(UUID?.none)
+                            ForEach(model.contexts) { context in
+                                Text("\(context.course.name) · \(context.group.name) · \(context.period.label)")
+                                    .tag(Optional(context.id))
+                            }
+                        }
+                        .accessibilityIdentifier("activity.context")
+                    }
+                }
+                if model.isCached { Text("Datos guardados; no fue posible actualizar el catálogo.").foregroundStyle(.secondary) }
+                if let error = selectionError ?? model.errorMessage {
+                    Text(error).foregroundStyle(.red)
+                    Button("Reintentar") { Task { await model.load() } }
+                }
+                if !model.recent.isEmpty {
+                    Section("Recientes") { ForEach(model.recent) { activityButton($0) } }
+                }
+                Section("Actividades") {
+                    ForEach(model.items) { activityButton($0) }
+                    if model.isLoading { ProgressView("Cargando actividades") }
+                    else if model.items.isEmpty && model.contextID != nil && model.errorMessage == nil {
+                        Text("No hay actividades para esta búsqueda.").foregroundStyle(.secondary)
+                    }
+                    if model.hasMore {
+                        Button("Cargar más") { Task { await model.load(reset: false) } }.disabled(model.isLoading)
+                    }
+                }
+            }
+            .disabled(submitting)
+            .navigationTitle("Seleccionar actividad")
+            .searchable(text: $model.search, prompt: "Buscar actividad")
+            .toolbar { Button("Cancelar") { dismiss() }.disabled(submitting) }
+            .task(id: "\(model.contextID?.uuidString ?? "")/\(model.search)") {
+                if !model.search.isEmpty {
+                    do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                }
+                await model.load()
+            }
+        }
+        .interactiveDismissDisabled(submitting)
+    }
+    private func activityButton(_ activity: ActivityDefinition) -> some View {
+        Button {
+            submitting = true
+            Task {
+                selectionError = await onSelect(activity)
+                submitting = false
+                if selectionError == nil { dismiss() }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(activity.name).foregroundStyle(.primary)
+                if let category = activity.category { Text(category.name).font(.caption).foregroundStyle(.secondary) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .accessibilityIdentifier("activity.\(activity.id.uuidString)")
+    }
+}

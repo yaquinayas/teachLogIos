@@ -124,7 +124,7 @@ actor DefaultLiveSessionService: LiveSessionService {
         for _ in 0..<10 {
             let before = try await tracking.pendingEvents(teacherID: teacherID, limit: 100)
             guard !before.isEmpty else { return }
-            try await sync.synchronize()
+            try await sync.synchronize(teacherID: teacherID)
             let after = try await tracking.pendingEvents(teacherID: teacherID, limit: 100)
             if before.map(\.id) == after.map(\.id) { return }
             try await verifyOwner()

@@ -240,6 +240,14 @@ D10 — Disponibilidad de contextos históricos y fechas de periodo (S05/S08).
   start_date/end_date son fechas civiles YYYY-MM-DD, no timestamps RFC 3339.
   Precisar zona y conversión de límites inclusivos antes de validar occurred_at;
   no asumir que end_date equivale a medianoche UTC al comienzo de ese día.
+  Validación 2026-09-09 autorizada por el usuario: GET local
+  /users/me/teaching-contexts devolvió HTTP 401 sin autenticación. No confirma
+  zona horaria ni inclusividad. AcademicDate conserva YYYY-MM-DD sin convertir
+  estos límites en instantes UTC; pruebas de calendario y serialización pasan.
+  Consulta autenticada posterior 2026-09-09: HTTP 200, dos contextos del periodo
+  2026B con start_date 2026-07-01 y end_date 2026-12-31. Confirma formato civil,
+  no zona/inclusividad. El detalle de sesión entrega periodo con nombre/código
+  sin fechas; no se completan esos campos con valores inferidos.
 
 Las respuestas del usuario anteriores sustituyen las decisiones funcionales
 antiguas correspondientes. Se conservan esas referencias como antecedentes;
@@ -663,7 +671,8 @@ S01 EN CURSO — Estructura y configuración.
 S02 EN CURSO — Keychain y HTTPClient.
 S03 EN CURSO — Login y onboarding.
 S04 EN CURSO — Persistencia y eventos; base transaccional y emisor probados.
-S05 EN CURSO — Catálogo contextual probado; Home y contextos pendientes.
+S05 EN CURSO — Restauración autenticada y relanzamiento probados; ciclo UI
+completo con sesión nueva y accesibilidad pendientes.
 S06 PENDIENTE — Historial y detalle.
 S07 PENDIENTE — Editor y corrección; cierre de rango depende de S08.
 S08 PENDIENTE — Retrospectivo, conflictos y recuperación.
@@ -894,3 +903,49 @@ ITERACIÓN PEQUEÑA — 2026-09-09 — CATÁLOGO CONTEXTUAL S05
 [ ] Catálogo todavía sin caché ni composición en la app. Contextos, fechas civiles
    académicas (D10), selector y Home siguen pendientes. No hubo consulta autenticada
    real; las pruebas de red usan fixtures.
+
+CONTINUACIÓN — 2026-09-09 — INTEGRACIÓN HOME Y FECHAS CIVILES
+✅ teachLog/App/teachLogApp.swift y teachLog/ContentView.swift: composición de
+   Home con repositorios de contextos, catálogo, persistencia y sincronización.
+✅ teachLog/Presentation/Authentication/AppSessionModel.swift y
+   AuthenticationRootView.swift: creación de Home por usuario y restauración única.
+✅ teachLog/Presentation/Home/HomeView.swift y HomeViewModel.swift: estados de
+   sesión, cronómetro por fechas, pausa, reanudación y confirmación de finalizar.
+✅ teachLog/Presentation/Activities/ActivityPickerModel.swift y
+   ActivityPickerView.swift: selección contextual, búsqueda, páginas y caché visible.
+✅ teachLog/Data/DefaultLiveSessionService.swift y TrackingSyncService.swift:
+   sincronización vinculada al docente de la sesión.
+✅ teachLog/Data/RemoteSessionRepository.swift: expresión de ordenación dividida
+   para compilar en Swift 6 sin alterar orden por fecha/secuencia.
+✅ teachLogTests/AcademicDateTests.swift: round trip civil, fechas inválidas,
+   años bisiestos y orden entre meses/años. xcodebuild: 43 pruebas, 9 suites pasan
+   en iPhone 17/iOS 26.5, destino mínimo iOS 17. git diff --check sin errores.
+[ ] S05 continúa abierto: falta validar UI del ciclo completo, relanzamiento y
+   restauración remota, además de integración autenticada con backend real.
+[ ] No se ejecutaron nuevas validaciones visuales, VoiceOver ni Release en esta
+   continuación. Los resultados unitarios no sustituyen dichas validaciones.
+
+CONTINUACIÓN — 2026-09-09 — RESTAURACIÓN AUTENTICADA S05
+✅ Cuenta de pruebas de connections.txt: login, onboarding, contextos, catálogo
+   contextual, sesión activa y detalle respondieron HTTP 200. Onboarding Completed,
+   dos contextos y cinco actividades en el contexto consultado. Se conservó la
+   sesión remota existente; no se enviaron eventos de modificación para esta prueba.
+✅ teachLog/Persistence/SwiftDataTrackingRepository.swift: importación comprueba
+   propietario ante UUID de sesión existente y rechaza UUID de segmento ya usado
+   en otra sesión. Los errores de lectura se propagan; rollback evita importación
+   parcial o transferencia accidental de datos entre cuentas.
+✅ teachLogTests/RemoteSessionPersistenceTests.swift: persistencia tras reapertura,
+   importación sin crear outbox, pausa local preservada y colisiones con rollback.
+✅ teachLogUITests/AuthenticatedRestorationUITests.swift: prueba de integración
+   con credenciales leídas del archivo local, nunca incluidas en el código.
+   Requiere backend disponible y cuenta con sesión activa. Comprueba restauración,
+   cancelación de alerta Finalizar y continuidad tras terminar/relanzar la app.
+   Si falta el archivo local, se omite explícitamente la prueba de integración.
+✅ xcodebuild test: 46 pruebas unitarias en 10 suites y 1 UI autenticada pasan
+   en iPhone 17/iOS 26.5, ejecución sin paralelismo. xcodebuild Release build pasa.
+✅ Captura de Home restaurado revisada en modo claro: actividad, cronómetro y
+   controles visibles. Artefactos en /private/tmp/teachlog-s05-attachments/;
+   logs de validación en /private/tmp/teachlog-s05.log y teachlog-release.log.
+[ ] S05 no se cierra: falta probar inicio/cambio/reanudación/finalización desde UI
+   con sesión nueva, estados offline, modo oscuro, Dynamic Type y VoiceOver.
+   La conciliación completa de historiales locales/remotos sigue en S06.

@@ -8,14 +8,18 @@ final class AppSessionModel {
     private(set) var isBusy = false
     private(set) var form: OnboardingForm?
     private(set) var responseSubmitted = false
+    private(set) var home: HomeViewModel?
     var errorMessage: String?
     private let authentication: any AuthenticationRepository
     private let onboarding: any OnboardingRepository
     private var submissionID = UUID()
+    private let makeHome: (@MainActor () async throws -> HomeViewModel)?
 
-    init(authentication: any AuthenticationRepository, onboarding: any OnboardingRepository) {
+    init(authentication: any AuthenticationRepository, onboarding: any OnboardingRepository,
+         makeHome: (@MainActor () async throws -> HomeViewModel)? = nil) {
         self.authentication = authentication
         self.onboarding = onboarding
+        self.makeHome = makeHome
     }
 
     func restore() async {
@@ -53,7 +57,7 @@ final class AppSessionModel {
             }
             try await onboarding.markCompleted()
             self.form = nil
-            route = .main
+            try await enterMain()
         } catch { await handle(error) }
     }
 
@@ -63,6 +67,7 @@ final class AppSessionModel {
         defer { isBusy = false }
         do {
             try await authentication.logout()
+            home?.deactivate(); home = nil
             resetForm()
             errorMessage = nil
             route = .login
@@ -72,7 +77,7 @@ final class AppSessionModel {
     private func loadOnboarding() async throws {
         if try await onboarding.isCompleted() {
             resetForm()
-            route = .main
+            try await enterMain()
         } else {
             form = try await onboarding.loadForm()
             route = .onboarding
@@ -83,6 +88,19 @@ final class AppSessionModel {
         form = nil
         responseSubmitted = false
         submissionID = UUID()
+    }
+
+    private func enterMain() async throws {
+        if let makeHome {
+            home?.deactivate()
+            let value = try await makeHome()
+            value.onAuthenticationLost = { [weak self] in
+                self?.home?.deactivate(); self?.home = nil
+                self?.resetForm(); self?.route = .login
+            }
+            home = value
+        }
+        route = .main
     }
 
     private func handle(_ error: Error) async {

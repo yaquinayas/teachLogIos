@@ -13,8 +13,8 @@ struct ContentView: View {
     var body: some View {
         TabView {
             NavigationStack {
-                ContentUnavailableView("Registro no disponible", systemImage: "clock")
-                    .navigationTitle("Inicio")
+                if let home = model.home { HomeView(model: home) }
+                else { ProgressView("Cargando Inicio") }
             }
             .tabItem { Label("Inicio", systemImage: "house") }
             NavigationStack {

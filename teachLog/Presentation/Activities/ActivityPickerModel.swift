@@ -1,0 +1,51 @@
+import Foundation
+import Observation
+
+@MainActor @Observable final class ActivityPickerModel {
+    var contextID: UUID?
+    var search = ""
+    private(set) var items: [ActivityDefinition] = []
+    private(set) var recent: [ActivityDefinition] = []
+    private(set) var isLoading = false
+    private(set) var hasMore = false
+    private(set) var isCached = false
+    private(set) var errorMessage: String?
+    let contexts: [TeachingContext]
+    let canChangeContext: Bool
+    private let repository: any ActivityCatalogRepository
+    private let cache: any CatalogCache
+    private let teacherID: UUID
+    private var nextOffset = 0
+    private var generation = UUID()
+
+    init(contextID: UUID?, contexts: [TeachingContext], canChangeContext: Bool,
+         repository: any ActivityCatalogRepository, cache: any CatalogCache, teacherID: UUID) {
+        self.contextID = contextID ?? (contexts.count == 1 ? contexts[0].id : nil)
+        self.contexts = contexts; self.canChangeContext = canChangeContext
+        self.repository = repository; self.cache = cache; self.teacherID = teacherID
+    }
+    func load(reset: Bool = true) async {
+        if !reset && isLoading { return }
+        if reset { generation = UUID(); items = []; recent = []; nextOffset = 0; hasMore = false; isCached = false }
+        let current = generation
+        guard let contextID else { isLoading = false; return }
+        let query = search
+        isLoading = true; errorMessage = nil
+        defer { if generation == current { isLoading = false } }
+        do {
+            let page = try await repository.activities(contextID: contextID, search: query, limit: 20, offset: nextOffset)
+            guard !Task.isCancelled, current == generation, query == search, contextID == self.contextID else { return }
+            let known = Set(items.map(\.id))
+            items += page.items.filter { !known.contains($0.id) }
+            nextOffset = page.offset + page.limit; hasMore = page.items.count == page.limit
+            isCached = isCached || page.isCached
+            let choices = try await cache.recent(teacherID: teacherID, contextID: contextID)
+            guard current == generation else { return }
+            // Recent choices must also belong to the currently loaded query results.
+            recent = query.isEmpty ? choices.filter { choice in items.contains(where: { $0.id == choice.id }) } : []
+        } catch {
+            guard current == generation, !Task.isCancelled else { return }
+            errorMessage = "No fue posible cargar las actividades. Verifica la conexión o reintenta."
+        }
+    }
+}

@@ -20,7 +20,17 @@ struct teachLogApp: App {
                 transport: HTTPClient(), authBaseURL: configuration.authBaseURL)
             let onboarding = DefaultOnboardingRepository(authentication: authentication, configuration: configuration,
                 submissions: SwiftDataOnboardingSubmissionStore(modelContainer: container))
-            _model = State(initialValue: AppSessionModel(authentication: authentication, onboarding: onboarding))
+            let cache = SwiftDataCatalogCache(modelContainer: container)
+            let tracking = SwiftDataTrackingRepository(modelContainer: container)
+            let catalog = DefaultActivityCatalogRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, cache: cache)
+            let contexts = DefaultTeachingContextsRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, cache: cache)
+            let sync = TrackingSyncService(repository: tracking, authentication: authentication, baseURL: configuration.trackingBaseURL)
+            _model = State(initialValue: AppSessionModel(authentication: authentication, onboarding: onboarding, makeHome: {
+                let teacherID = try await authentication.teacherID()
+                let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
+                let live = DefaultLiveSessionService(teacherID: teacherID, authentication: authentication, tracking: tracking, cache: cache, remote: remote, sync: sync)
+                return HomeViewModel(service: live, contexts: contexts, catalog: catalog, cache: cache, teacherID: teacherID)
+            }))
         } catch {
             _model = State(initialValue: nil)
         }

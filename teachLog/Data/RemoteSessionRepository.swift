@@ -34,8 +34,12 @@ actor DefaultRemoteSessionRepository: RemoteSessions {
         guard let state = states[dto.state], let mode = CaptureMode(rawValue: dto.captureMode) else { throw TrackingError.invalidStoredData }
         let id = try uuid(dto.id), contextID = try uuid(dto.teachingContextId)
         let start = try date(dto.startedAt), end = try dto.endedAt.map(date)
-        let events = try dto.events.map { ($0, try date($0.occurredAt)) }.sorted {
-            $0.1 == $1.1 ? $0.0.sequenceNumber < $1.0.sequenceNumber : $0.1 < $1.1
+        let datedEvents: [(StoredEventDTO, Date)] = try dto.events.map { event in
+            (event, try date(event.occurredAt))
+        }
+        let events = datedEvents.sorted { lhs, rhs in
+            if lhs.1 == rhs.1 { return lhs.0.sequenceNumber < rhs.0.sequenceNumber }
+            return lhs.1 < rhs.1
         }
         guard events.first?.0.eventType == "SessionStarted" else { throw TrackingError.invalidStoredData }
         var pauses: [SessionPause] = [], openPause: Date?

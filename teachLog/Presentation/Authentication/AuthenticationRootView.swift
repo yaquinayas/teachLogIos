@@ -4,6 +4,7 @@ struct AuthenticationRootView: View {
     @Bindable var model: AppSessionModel
     @State private var email = ""
     @State private var password = ""
+    @State private var didRestore = false
 
     var body: some View {
         Group {
@@ -54,6 +55,10 @@ struct AuthenticationRootView: View {
                 ContentView(model: model)
             }
         }
-        .task { await model.restore() }
+        .task {
+            guard !didRestore else { return }
+            didRestore = true
+            await model.restore()
+        }
     }
 }

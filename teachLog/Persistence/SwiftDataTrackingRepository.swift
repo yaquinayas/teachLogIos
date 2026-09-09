@@ -96,7 +96,8 @@ actor SwiftDataTrackingRepository: TrackingRepository {
             // replace a locally authored timeline with an unproven remote snapshot.
             guard localEvents.isEmpty else { return }
             let record: SessionRecord
-            if let existing = try? find(id: sessionID, teacherID: teacherID) {
+            if let existing = try modelContext.fetch(FetchDescriptor<SessionRecord>(predicate: #Predicate { $0.id == sessionID })).first {
+                guard existing.teacherId == teacherID else { throw TrackingError.invalidStoredData }
                 if let version = existing.version, let remote = session.version, remote < version { return }
                 guard existing.captureMode == session.captureMode.rawValue,
                       existing.teachingContextId == session.teachingContextId else { throw TrackingError.invalidStoredData }
@@ -114,6 +115,10 @@ actor SwiftDataTrackingRepository: TrackingRepository {
                     old.startedAt = item.startedAt; old.endedAt = item.endedAt
                     old.activityDefinitionId = item.activity.id; old.activityName = item.activity.name
                 } else {
+                    let segmentID = item.id
+                    guard try modelContext.fetchCount(FetchDescriptor<ActivitySegmentRecord>(predicate: #Predicate { $0.id == segmentID })) == 0 else {
+                        throw TrackingError.invalidStoredData
+                    }
                     let segment = ActivitySegmentRecord(id: item.id, sessionID: sessionID, activity: item.activity, startedAt: item.startedAt)
                     segment.endedAt = item.endedAt; modelContext.insert(segment); record.segments.append(segment)
                 }

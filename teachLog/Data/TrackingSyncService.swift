@@ -14,11 +14,12 @@ actor TrackingSyncService {
     }
 
     /// Sends one bounded batch. Unconfirmed IDs remain pending for a later trigger.
-    func synchronize() async throws {
+    func synchronize(teacherID expected: UUID? = nil) async throws {
         guard !isSyncing else { return }
         isSyncing = true
         defer { isSyncing = false }
         let teacherID = try await authentication.teacherID()
+        if let expected, expected != teacherID { throw AuthenticationError.sessionChanged }
         try await repository.recoverInterruptedAttempts(teacherID: teacherID)
         let events = try await repository.pendingEvents(teacherID: teacherID, limit: 100)
         guard !events.isEmpty else { return }
