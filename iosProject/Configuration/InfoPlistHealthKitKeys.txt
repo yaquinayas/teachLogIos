@@ -1,0 +1,14 @@
+Agregar mediante Target > Info:
+
+Privacy - Health Share Usage Description (NSHealthShareUsageDescription)
+TeachLog lee frecuencia cardiaca y pasos para sincronizarlos con el servicio de datos autorizado por el docente.
+
+No agregar NSHealthUpdateUsageDescription mientras la aplicación sea solo lectura.
+
+Exponer xcconfig en Info.plist:
+
+AUTH_BASE_URL = $(AUTH_BASE_URL)
+FORMS_BASE_URL = $(FORMS_BASE_URL)
+TRACKING_BASE_URL = $(TRACKING_BASE_URL)
+WEARABLE_BASE_URL = $(WEARABLE_BASE_URL)
+

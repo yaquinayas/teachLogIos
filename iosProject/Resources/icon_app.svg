@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%">
+  <defs>
+    <style>
+      .bg { fill: #f8faf9; }
+      .blue { stroke: #6732ED; }
+      .cyan { stroke: #00c6ff; }
+      .green { stroke: #00b060; }
+      .lime { stroke: #8ac539; }
+      .yellow { stroke: #ffca28; }
+      
+      .arc {
+        fill: none;
+        stroke-linecap: round;
+        mix-blend-mode: multiply;
+        opacity: 0.9;
+      }
+      
+      .dot {
+        mix-blend-mode: multiply;
+        opacity: 0.85;
+      }
+    </style>
+  </defs>
+
+  <!-- Fondo -->
+  <rect width="500" height="500" class="bg" />
+
+  <g transform="translate(250, 250)">
+    <!-- Anillo Exterior (R = 200) -->
+    <path class="arc blue" stroke-width="26" d="M -12, -199.6 A 200 200 0 1 0 5, 199.9" />
+    <path class="arc cyan" stroke-width="26" d="M 5, 199.9 A 200 200 0 0 0 199.9, 5" />
+    <circle class="dot blue" cx="5" cy="199.9" r="13" fill="#0072ff" />
+
+    <!-- Anillo Secundario (R = 160) -->
+    <path class="arc green" stroke-width="24" d="M -15, -159.3 A 160 160 0 0 0 -159.3, -15" />
+    <path class="arc cyan" stroke-width="24" d="M -159.3, -15 A 160 160 0 0 0 -15, 159.3" />
+    <path class="arc cyan" stroke-width="24" d="M 113, 113 A 160 160 0 0 0 159.3, -15" />
+    <circle class="dot green" cx="-15" cy="-159.3" r="12" fill="#00b060" />
+    <circle class="dot green" cx="-159.3" cy="-15" r="12" fill="#00b060" />
+
+    <!-- Anillo Medio / Arco Amarillo Superior (R = 120) -->
+    <path class="arc yellow" stroke-width="24" d="M 45.9, -110.8 A 120 120 0 0 1 118.2, -20.8" />
+    <path class="arc lime" stroke-width="22" d="M -119.4, -12 A 120 120 0 0 1 -12, -119.4" />
+    <path class="arc yellow" stroke-width="22" d="M -119.4, -12 A 120 120 0 0 0 -12, 119.4" />
+    <path class="arc green" stroke-width="22" d="M -12, 119.4 A 120 120 0 0 0 119.4, 12" />
+    <circle class="dot green" cx="-119.4" cy="-12" r="11" fill="#00b060" />
+    <circle class="dot green" cx="-12" cy="119.4" r="11" fill="#00b060" />
+
+    <!-- Anillo Interior (R = 80) -->
+    <path class="arc blue" stroke-width="20" d="M -8, -79.6 A 80 80 0 0 1 79.6, -8" />
+    <path class="arc cyan" stroke-width="20" d="M 79.6, -8 A 80 80 0 0 1 8.3, 79.6" />
+    <path class="arc yellow" stroke-width="20" d="M 8.3, 79.6 A 80 80 0 0 1 -56.5, 56.5" />
+    <path class="arc yellow" stroke-width="20" d="M -56.5, -56.5 A 80 80 0 0 1 -8, -79.6" />
+    <circle class="dot blue" cx="-8" cy="-79.6" r="10" fill="#0072ff" />
+    <circle class="dot blue" cx="79.6" cy="-8" r="10" fill="#0072ff" />
+    <circle class="dot blue" cx="8.3" cy="79.6" r="10" fill="#0072ff" />
+
+    <!-- Aguja Diagonal Cian -->
+    <line class="arc cyan" stroke-width="22" x1="-15" y1="15" x2="155" y2="-155" />
+
+    <!-- Punto Suelto (Inferior derecho) -->
+    <circle class="dot yellow" cx="50" cy="145" r="13" fill="#ffca28" />
+  </g>
+</svg>

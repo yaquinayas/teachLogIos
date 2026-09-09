@@ -1,0 +1,547 @@
+TEACHLOG — ROADMAP DE IMPLEMENTACIÓN IOS
+======================================
+Fecha: 2026-09-09
+Estado: planificación; ningún sprint de implementación completado.
+Alcance: paridad funcional documentada, Clean Architecture, persistencia offline,
+sincronización, accesibilidad y HealthKit sujeto a contrato aprobado.
+
+1. BASE DOCUMENTAL Y ESTADO REAL
+===============================
+
+Fuentes revisadas y uso en este roadmap:
+- AGENTS.md: reglas de trabajo, arquitectura, UX, seguridad y validación.
+- connections.txt: formulario confirmado y configuración de servicios.
+- iosProject/instructionsIos.txt: alcance técnico, secuencia, invariantes,
+  diferencias de plataforma y matriz de paridad.
+- iosProject/Reference/requirements-android-source.txt: endpoints, eventos,
+  errores, estados y reglas funcionales Android.
+- iosProject/Reference/navigation-and-states.txt: navegación, editor inicial,
+  retrospectivo y estados de presentación.
+- iosProject/Reference/client-model-contracts.md: separación de modelos,
+  mappers, invariantes y confirmación de eventos.
+- iosProject/Reference/local-persistence-schema.md: entidades, claves,
+  restricciones, borradores y outboxes.
+- iosProject/Reference/health-backend-contract.txt: contrato Android legado,
+  límites, confirmaciones y errores de salud; no equivale a contrato HealthKit.
+- iosProject/Reference/project-history-snapshot.txt: antecedente de 2026-08-12;
+  no trasladar DataStore, rutas responses1, UUID fijos ni navegación antigua.
+- iosProject/Sources/Domain/TeachLogDomain.swift: modelos y eventos iniciales.
+- iosProject/Sources/Network/TeachLogAPIContracts.swift: DTO y JSONValue iniciales.
+- iosProject/Sources/Network/APIConfiguration.swift: configuración y endpoints.
+- iosProject/Sources/Health/HealthKitRecordMapper.swift: adaptador provisional,
+  no habilitado para envíos.
+- iosProject/Sources/Design/TeachLogTheme.swift: colores claros y oscuros.
+- iosProject/Configuration/Debug.xcconfig.example y Release.xcconfig.example:
+  ejemplos de variables por ambiente.
+- iosProject/Configuration/TeachLog.entitlements.example e
+  InfoPlistHealthKitKeys.txt: capability y textos de lectura contextual.
+- iosProject/Resources/Assets.xcassets/ y sus Contents.json: catálogo, acento
+  e icono AppIcon-1024.png; iosProject/Resources/icon_app.svg: fuente del arte.
+
+Estado observado:
+- teachLog/teachLogApp.swift y teachLog/ContentView.swift son la plantilla SwiftUI.
+- teachLog.xcodeproj/project.pbxproj incorpora teachLog/, teachLogTests/ y
+  teachLogUITests/ mediante grupos sincronizados; iosProject/ no está integrado.
+- Configuración actual: IPHONEOS_DEPLOYMENT_TARGET=26.5, SWIFT_VERSION=5.0,
+  bundle identifier de app com.unicauca.teachLog.
+- No hay implementación ejecutable de repositorios, persistencia o pantallas
+  funcionales en los archivos revisados. Los Swift de referencia son una base.
+- Formulario confirmado: 95f48595-f408-4dcc-923a-f17c72ea843b.
+  Cargar su identificador desde configuración; usar la versión de last_version.
+- Puertos locales: Auth 8080, Forms 8081, Tracking 8082, Wearable 8084.
+  Las cuatro URLs HTTPS de producción siguen pendientes.
+
+2. ORGANIZACIÓN Y DEPENDENCIAS DE CLEAN ARCHITECTURE
+==================================================
+
+Estructura destino propuesta, a crear incrementalmente en los sprints:
+
+teachLog/
+  App/                  Entrada, composición de dependencias y ciclo de vida.
+  Presentation/         Views SwiftUI, estados y modelos de presentación.
+    Authentication/     Login y restauración.
+    Onboarding/         Encuesta dinámica.
+    Home/               Sesión, pausa, resumen y pendientes.
+    Activities/         Selector reutilizable.
+    History/            Listado y detalle.
+    TimeEditor/         Distribución reutilizable.
+    Retrospective/      Constructor secuencial de registro pasado.
+    Recovery/           Recuperación de sesión abierta.
+    Suggestions/        Creación, consulta y gestión de sugerencias.
+    Profile/            Perfil y acceso contextual a salud.
+    Health/             Autorización y estado de sincronización de salud.
+  Domain/               Modelos, invariantes, casos de uso y protocolos.
+  Data/                 Repositorios concretos, mappers y coordinación de sync.
+  Network/              URLSession, DTO, endpoints y serialización.
+  Persistence/          SwiftData, entidades, transacciones y esquema.
+  Security/             Adaptador Keychain para credenciales.
+  Health/               Adaptadores HealthKit, consultas y anchors.
+  Design/               Tema y componentes visuales compartidos necesarios.
+  Configuration/        xcconfig y plist efectivos por ambiente.
+  Assets.xcassets/       Catálogo único del target existente.
+
+Estas carpetas son propuestas, no componentes ya implementados. Antes de crear
+archivos concretos se revisará el repositorio y se anunciarán sus rutas completas
+relativas al proyecto. No crear capas vacías ni duplicar tipos por anticipación.
+
+Reglas de dependencia:
+- Presentation consume casos de uso y modelos de dominio/presentación.
+- Domain declara protocolos; Data los implementa y depende de Domain.
+- Domain no depende de Data ni importa SwiftUI, SwiftData, HealthKit o URLSession.
+- Network, Persistence, Security y Health contienen adaptadores concretos.
+- Data transforma DTO/entidades/muestras en modelos de dominio; Presentation no
+  recibe DTO, entidades SwiftData ni HKSample.
+- App es el punto de composición de implementaciones y registro del background.
+- @MainActor para presentación; async/await, Sendable y actores para coordinación
+  compartida. Un ModelContainer y contextos dedicados para transacciones.
+- Mantener el target actual; no introducir paquetes, frameworks internos,
+  contenedores DI ni dependencias de terceros sin necesidad y decisión explícita.
+
+Reubicaciones previstas:
+- teachLog/teachLogApp.swift -> teachLog/App/teachLogApp.swift en S01.
+- teachLog/ContentView.swift: reemplazar la plantilla por composición de raíz
+  durante S03; determinar entonces si corresponde reubicarla en App/.
+- Integrar las bases de iosProject/Sources/Domain/, Network/ y Design/ en las
+  carpetas homónimas del target tras verificar contratos, sin compilar dos copias.
+- Integrar HealthKitRecordMapper.swift únicamente después del acuerdo de S11;
+  el adaptador provisional no constituye un contrato aprobado.
+- Incorporar el arte en teachLog/Assets.xcassets/ conservando icon_app.svg como
+  fuente documental. Verificar dimensiones y canal alfa antes de usar el PNG.
+- Conservar iosProject/ como referencia y AGENTS.md/connections.txt en la raíz.
+  No mover ni reescribir documentación de origen para ocultar divergencias.
+- Organizar teachLogTests/ por dominio, repositorios y contratos, y
+  teachLogUITests/ por flujos, a medida que existan pruebas pertinentes.
+
+3. DECISIONES Y DIFERENCIAS QUE DEBEN RESOLVERSE
+==============================================
+
+D01 — Versión mínima y lenguaje (S00/S01).
+  La guía sugiere iOS 17+ y Swift 6; Xcode fija iOS 26.5 y Swift 5.0.
+  Informar compatibilidad de dispositivos y efectos de concurrencia antes de
+  cambiar valores. Confirmar destino; no reducir deployment target silenciosamente.
+  Firma, equipo y bundle identifier requieren verificación antes de distribución.
+
+D02 — Request de refresh (S00/S02).
+  requirements-android-source.txt usa token_refresh; RefreshTokenRequestDTO
+  codifica refresh_token. Verificar implementación vigente o contrato backend
+  confirmado antes de integrar refresh; no enviar ambos campos por ensayo.
+
+D03 — Catálogo, contextos y respuestas (S00/S05/S06).
+  La referencia describe listados como arrays; el DTO contextual usa
+  ContextualDefinitionsPageDTO con items/limit/offset. Los DTO exigen contexto
+  en respuestas donde ejemplos antiguos no lo incluyen. Verificar envoltura,
+  parámetros contextuales, nulabilidad y fuentes de categorías. No inventar
+  endpoints de taxonomía ni un endpoint de validación de solapamientos.
+  APIConfiguration.swift representa suggestions solo como POST: planificar una
+  distinción GET/POST conforme a las rutas ya documentadas al integrar S09.
+
+D04 — Reanudar sin actividad anterior (S00/S05).
+  UX permite comenzar sin actividad. El contrato de SessionResumed requiere
+  segment_id y solo reutiliza actividad nula si hay un segmento anterior.
+  Confirmar cómo reanudar una sesión nunca clasificada. No crear actividad
+  ficticia ni imponer una selección silenciosamente para ocultar el conflicto.
+
+D05 — Finalización y editor (S00/S05/S07).
+  El resumen se describe como confirmación antes de guardar; los contratos de
+  modelos indican registrar SessionCompleted antes de abrir el editor.
+  Precisar el momento de persistencia respecto a Finalizar/Guardar/Ajustar y
+  cubrir salir del editor: una sesión ya completada no vuelve a estar activa.
+  Separar la primera edición histórica con rango y pausas fijos de la posterior
+  corrección de inicio/fin. No añadir edición de pausas sin evento soportado.
+
+D06 — Rejected y recuperación (S00/S04/S08).
+  Un algoritmo antiguo deja rejected pendiente; AGENTS.md, guía iOS y modelos
+  lo definen ERROR/revisión. Registrar la divergencia; el plan sigue la regla
+  explícita de AGENTS.md y no reintenta rechazos funcionales automáticamente.
+  Falta criterio exacto para considerar abandonada una sesión: acordarlo antes
+  de automatizar esa detección; recuperar una sesión abierta no implica abandono.
+  Un timeout no demuestra que una sesión nunca se sincronizó: verificar antes
+  de eliminar localmente una sesión potencialmente aceptada por backend.
+
+D07 — Sugerencias (S00/S09).
+  Referencias antiguas incluyen justificación y ejemplos sin contexto/categoría;
+  AGENTS.md y DTO actuales incluyen contexto, categoría y descripción opcional.
+  Planificar estos campos actuales, sin inventar campo JSON de justificación.
+  Confirmar respuestas y estados exactos con backend antes de cerrar integración.
+
+D08 — Salud (S11/S12, bloqueo específico).
+  Elegir con backend contrato neutral, endpoint separado o aceptación explícita
+  del UUID HealthKit en health_connect_record_id. Acordar eliminaciones, identidad,
+  versionado, metadatos, fuente, carga inicial, retención y duplicados entre fuentes.
+  El mapper provisional usa endDate como last_modified_at: no es una fecha de
+  modificación real. No activar envíos con esta equivalencia sin acuerdo.
+  Diferenciar anchor de lectura persistido y confirmación de operaciones remotas:
+  la guía iOS exige persistir antes de avanzar, mientras el contrato Android
+  retrasa la confirmación del token hasta el ACK completo. Definir el protocolo
+  iOS y su recuperación sin pérdidas antes de implementar sincronización.
+
+D09 — Producción y entorno (S01/S13).
+  Connections resuelve el formulario, pero no URLs de producción ni firma.
+  Configuración local por ambiente; localhost del simulador apunta al Mac y el
+  dispositivo físico necesita un host LAN configurado fuera del código versionado.
+  No trasladar 10.0.2.2, el ejemplo histórico de puerto 3000 o responses1.
+
+Los bloqueos se aplican a las tareas dependientes, no a todo el proyecto.
+El código Android vigente no está incluido entre los archivos revisados: su
+consulta o evidencia del backend es una dependencia, no una validación realizada.
+
+4. SPRINTS
+==========
+
+Los sprints son incrementos verificables; no se fijan fechas ni duración sin
+capacidad de trabajo y disponibilidad de backend. Todos inician PENDIENTES.
+Cada cierre exige los criterios propios y la definición de terminado de §5.
+
+S00 — Conciliación de contratos y base de validación
+Dependencias: ninguna.
+Trabajo:
+- Resolver D01–D07 con documentación vigente/evidencia donde sea necesario.
+- Identificar esquema, simuladores, SDK y pruebas existentes con Xcode.
+- Registrar requests/responses sanitizados de Auth, Forms y Tracking para tests.
+- Precisar estado inicial sin red, sesión remota activa y reconciliación local.
+Salida: decisiones documentadas, tareas bloqueadas identificadas y baseline de
+compilación/pruebas. No marcar resueltos contratos deducidos de ejemplos antiguos.
+Áreas: roadmap_ios.txt; referencias solo si se acuerda su corrección.
+
+S01 — Estructura, composición, configuración y recursos
+Dependencias: S00; D01 para cambios de versión.
+Trabajo:
+- Aplicar organización de §2 e integrar dominio/tema/contratos ya verificados.
+- Configurar ambientes y exposición en Info.plist de URLs y formulario.
+- Usar ejemplos xcconfig como base, no como configuración efectiva sin revisar.
+- Excepción ATS únicamente Debug y limitada al host necesario; Release con HTTPS
+  y validación que impida tratar placeholders como configuración desplegable.
+- Integrar icono y colores, SF Symbols y navegación base accesible.
+Salida: target compila, recursos sin duplicados, configuración verificable,
+Domain independiente y ninguna capability de salud activada anticipadamente.
+Áreas: teachLog.xcodeproj/project.pbxproj, teachLog/teachLogApp.swift,
+teachLog/App/, Domain/, Network/, Design/, Configuration/, Assets.xcassets/.
+Pruebas: configuración válida/inválida, recursos, compilación y smoke UI.
+
+S02 — Autenticación técnica y cliente HTTP
+Dependencias: S01 y D02.
+Trabajo:
+- HTTPClient actor con URLSession; DTO con useDefaultKeys; ISO 8601/RFC 3339
+  con/sin fracciones y salida UTC. Errores de mapeo explícitos para enums inválidos.
+- Keychain para access/refresh token, token_type y expires_in como conjunto
+  coherente; Authorization usa el token_type recibido.
+- POST auth/api/login y auth/api/refresh; un refresh compartido para 401
+  concurrentes y un solo reintento original; sin bucles en login/refresh.
+- Invalidación de credenciales y retorno a Login ante fallo de refresh conforme
+  a contrato; conservar datos pendientes y evitar mezclar usuarios al rotar sesión.
+- No registrar credenciales, contraseñas, JWT ni payloads de salud.
+Salida: refresh rotatorio concurrente probado; 403 y errores funcionales no se
+reintentan automáticamente; logout no borra datos de dominio.
+Áreas: teachLog/Network/, Security/, Domain/, Data/, App/, teachLogTests/.
+Pruebas: URLProtocol/dobles, persistencia de credenciales de prueba aislada,
+401 simultáneos, refresh fallido, timeout, 403 y aislamiento tras logout.
+
+S03 — Login, restauración y onboarding
+Dependencias: S02; contrato Forms verificado en S00.
+Trabajo:
+- Raíz Login -> consulta onboarding -> encuesta o Main; estados de carga/error
+  y recuperación de conectividad sin saltarse el onboarding obligatorio.
+- GET/PATCH users/me/onboarding; status Completed idempotente por usuario.
+- GET forms/{form_id}/last_version; formulario dinámico textfield/select según
+  contrato; POST forms/{form_id}/versions/{version_id}/saveresponse.
+- Usar id de versión devuelto en la ruta y versión/form_id correctos en payload;
+  verificar metadata, componentes no soportados y respuesta de envío.
+- Marcar onboarding completado solo tras envío confirmado; gestionar fallo de
+  PATCH posterior sin afirmar finalización ni duplicar respuestas por descuido.
+Salida: usuario pendiente ve encuesta y completado ve Main incluso al relanzar;
+estado pertenece al usuario, nunca a una marca de primera instalación.
+Áreas: teachLog/Presentation/Authentication/, Onboarding/, App/, Domain/,
+Data/, Network/, teachLogTests/, teachLogUITests/.
+Pruebas: login válido/inválido, restauración, errores Forms/PATCH, cambio de usuario.
+
+S04 — Persistencia transaccional, dominio y outbox de tracking
+Dependencias: S02; S03 para probar aislamiento de cuentas desde UI.
+Trabajo:
+- ModelContainer compartido; SessionRecord, ActivitySegmentRecord,
+  SessionPauseRecord, PendingEventRecord y DeviceStateRecord del esquema.
+- Claves sintéticas/validaciones de unicidad donde SwiftData lo requiera;
+  aislamiento por teacherId, cascadas y mappers explícitos.
+- Invariantes temporales, clasificación derivada y sync derivado de eventos.
+- Transacción dedicada para sesión/segmentos/pausas + evento + reserva de
+  sequenceNumber Int64 creciente; deviceId estable por instalación.
+- Emisor básico POST activity-events/batch: orden por secuencia, UUID y timestamps
+  inmutables, SessionStarted primero por occurred_at/sequence_number.
+- accepted/ignored -> SYNCED; rejected funcional -> ERROR; ausentes y fallos
+  recuperables -> PENDING. Confirmación transaccional y recuperación de SYNCING
+  interrumpido. No enviar batch vacío ni teacher_id.
+Salida: estado local y eventos sobreviven cierre forzado; un fallo de guardado
+no deja media operación; reintento conserva identidad y payload originales.
+Áreas: teachLog/Domain/, Data/, Persistence/, Network/, App/, teachLogTests/.
+Pruebas: almacén temporal en disco y reapertura, rollback, concurrencia,
+secuencia, ACK parcial, respuesta inválida, logout y cambio de usuario.
+
+S05 — Home, contexto, catálogo y ciclo de sesión
+Dependencias: S03/S04; D03–D05 resueltas en tareas afectadas.
+Trabajo:
+- TabView solo Inicio/Historial/Perfil; Home sin sesión/con sesión/pausada.
+- GET users/me/teaching-contexts y activity-definitions, detalle por id,
+  búsqueda/paginación y caché por usuario/contexto con recientes.
+- TeachingContextRecord y ActivityDefinitionRecord con taxonomías y caducidad
+  de caché explícita; no presentar sugerencias como catálogo aprobado.
+- Selector compartido desde inicio, cambio y reanudación; actividad opcional
+  al iniciar, sin segmento ficticio para tiempo no clasificado.
+- STARTED/PAUSED/COMPLETED/CANCELLED con SessionStarted, ActivityStarted,
+  SessionPaused, SessionResumed, SessionCompleted y SessionCancelled.
+- Cronómetro derivado de fechas y pausas; TimelineView solo actualiza UI.
+- Resumen sin confirmación redundante, pendientes y sesiones recientes.
+- Consultar GET activity-sessions/active al conciliar estado; no duplicar una
+  sesión remota ni perder trabajo local si la consulta falla.
+Salida: ciclo funcional offline, relanzamiento exacto y reanudación conforme
+al contrato; resumen conserva sesiones parcial o totalmente sin clasificar.
+Áreas: teachLog/Presentation/Home/, Activities/, App/, Domain/, Data/,
+Persistence/, Network/, teachLogTests/, teachLogUITests/.
+Pruebas: con/sin actividad, pausas múltiples, reanudar igual/distinto, finalizar
+pausada, cancelar, force quit, sin catálogo en caché y sesión remota activa.
+
+S06 — Historial y detalle con caché remota
+Dependencias: S05 y D03.
+Trabajo:
+- GET activity-sessions con limit/offset y filtros técnicos necesarios;
+  GET activity-sessions/{session_id}; estados Started/Paused/Completed/Cancelled.
+- Persistir listado/detalle y reconstruir pausas desde eventos; conservar
+  trabajo pendiente al reconciliar versiones/remoto, sin sobreescritura ciega.
+- Historial agrupado por fecha, duración, actividades, clasificación y sync.
+- Detalle y acción Completar; snapshots académicos y datos ausentes controlados.
+Salida: historial utilizable offline tras carga, paginación sin duplicados,
+duraciones excluyen pausas y ninguna fuga entre cuentas.
+Áreas: teachLog/Presentation/History/, Home/, Domain/, Data/, Network/,
+Persistence/, teachLogTests/, teachLogUITests/.
+Pruebas: reconstrucción por eventos, lista vacía, páginas, error remoto,
+reconciliación con eventos locales y detalle sin clasificación.
+
+S07 — Editor temporal reutilizable y corrección histórica
+Dependencias: S06; D05.
+Trabajo:
+- Editor común para completar pendientes, resumen y detalle, con modelos de
+  presentación separados de entidades. ActivityEdited/ActivityDeleted/SessionEdited.
+- Primera entrega: rango global y pausas fijos; distribuir periodo original,
+  reducir última actividad, agregar contigua, eliminar devolviendo duración y
+  confirmar solo cuando el periodo focalizado esté totalmente clasificado.
+- Distinguir esa validación de la sesión LIVE, que sí puede quedar sin clasificar.
+- Segunda entrega dentro del sprint: corregir inicio/fin respetando segmentos
+  y pausas existentes, con detección local/remota de conflictos según S08.
+- SessionEditDraftRecord y DraftActivityPeriodRecord; estados DRAFT/PREPARED,
+  preparación atómica del conjunto de eventos y recuperación tras interrupción.
+- Ordenar ediciones/eliminaciones para no generar estados intermedios inválidos
+  para backend; verificar comportamiento transaccional real del batch.
+Salida: un mismo editor sirve a los flujos documentados; cancelar borrador no
+revierte sesión finalizada; guardar dos veces no duplica eventos preparados.
+Áreas: teachLog/Presentation/TimeEditor/, History/, Home/, Domain/, Data/,
+Persistence/, teachLogTests/, teachLogUITests/.
+Pruebas: huecos según flujo, fuera de rango, solapamientos, cruces con pausas,
+división, cancelación, reapertura de borradores y rechazo remoto de edición.
+Nota: la corrección del rango no se cierra hasta pasar comprobaciones de S08.
+
+S08 — Retrospectivo, conflictos y recuperación
+Dependencias: S07 para editor; D06 para detección automática de abandono.
+Trabajo:
+- Contexto, fecha/zona y construcción secuencial de bloque RETROSPECTIVE.
+- Inicio + actividad + duración positiva; solo última editable; agregar bloquea
+  anterior y eliminar posteriores permite corregirla. Sin huecos ni tiempo libre.
+- Validar bloque dentro del periodo académico y startedAt < endedAt.
+- RetrospectiveDraftRecord/RetrospectivePeriodRecord, preparación atómica de
+  eventos, captureMode inmutable y SessionStarted cronológicamente primero.
+- Servicio de conflictos reutilizable también por S07: intervalos locales y
+  sesiones remotas paginadas; contemplar sesiones iniciadas antes del rango que
+  lo cruzan. No confundir filtro por inicio con consulta completa de intersección.
+- Sin red, informar verificación remota pendiente; acordar flujo de guardado
+  y revisión sin afirmar ausencia de conflictos ni resolverlos automáticamente.
+- Detectar horas DST ambiguas/inexistentes antes de convertir a Date; conservar
+  zona seleccionada e instantes absolutos ante cambios de zona del dispositivo.
+- Recuperación: continuar, finalizar/corregir hora real o descartar conforme a
+  conocimiento de sincronización. Cancelación remota solo Started/Paused;
+  una Completed no admite SessionCancelled.
+Salida: bloque continuo válido, conflictos visibles y recuperación sin pérdida;
+finaliza también la validación de cambios de rango de S07.
+Áreas: teachLog/Presentation/Retrospective/, Recovery/, TimeEditor/, Domain/,
+Data/, Persistence/, Network/, teachLogTests/, teachLogUITests/.
+Pruebas: DST en ambas transiciones, límites académicos, solapamiento local/remoto,
+consulta incompleta, abandono, timeout con posible ACK y reinicio de borrador.
+
+S09 — Sugerencias y Perfil
+Dependencias: S05/S06 y D07.
+Trabajo:
+- Crear/listar/detallar/editar/eliminar con POST/GET activity-suggestions,
+  GET/PATCH/DELETE activity-suggestions/{id}; separar métodos en catálogo.
+- Contexto, categoría, nombre y descripción opcional; edición solo Pending.
+- Pending se elimina; Approved puede pasar a Cancelled si backend lo permite;
+  tratar 409 por actividad usada; Rejected/Cancelled se conservan como historial.
+- No implementar revisión administrativa ni incorporación automática al catálogo.
+- Perfil con datos disponibles JWT/backend, contexto académico, onboarding,
+  estado de sincronización y logout; no inventar endpoint de perfil.
+- Acceso de salud condicionado a S11, sin permisos al arrancar.
+Salida: sugerencias respetan estados y autorización; logout conserva outboxes
+y la siguiente cuenta solo accede a sus propios datos.
+Áreas: teachLog/Presentation/Suggestions/, Profile/, Activities/, Domain/,
+Data/, Network/, teachLogTests/, teachLogUITests/.
+Pruebas: CRUD por estado, 403/409, datos personales ausentes y logout con pendientes.
+
+S10 — Sincronización oportunista y ciclo de vida iOS
+Dependencias: S04–S09; extiende el emisor básico, no retrasa el offline hasta aquí.
+Trabajo:
+- Sincronizar al abrir, crear cambios y recuperar conexión; coordinación única
+  entre intentos manuales/foreground/background, por usuario autenticado.
+- Registrar BGAppRefreshTask, configurar identificadores/modos necesarios e
+  informar consecuencias antes de modificar capacidades del target.
+- Expiración/cancelación de tarea, finalización correcta y reprogramación
+  oportunista; backoff para errores recuperables, revisión para funcionales.
+- Preservar lotes/UUID/secuencias y evitar confirmación con otra cuenta tras logout.
+Salida: triggers concurrentes no duplican procesadores; suspensión nunca pierde
+la sesión o cola; no prometer intervalos exactos ni ejecución cada 1–4 horas.
+Áreas: teachLog/App/, Data/, Network/, Persistence/, Configuration/,
+teachLog.xcodeproj/project.pbxproj, teachLogTests/, teachLogUITests/.
+Pruebas: pérdida/recuperación de red, expiración, relanzamiento, 401 concurrentes,
+403, 5xx, ACK perdido y conservación de trabajo al terminar proceso.
+
+S11 — Acuerdo HealthKit y lectura contextual
+Dependencias: S09; D08 para implementación de salud según prioridad documentada.
+Trabajo:
+- Documentar contrato aprobado, retención/ventana histórica, fuentes y política
+  de duplicados; cerrar diferencias del mapper antes de habilitar envíos.
+- Encapsular HealthKit detrás de protocolos; habilitar capability y descripción
+  NSHealthShareUsageDescription al implementar pantalla contextual en Perfil.
+- Lectura exclusiva heartRate/stepCount; sin escritura ni
+  NSHealthUpdateUsageDescription. Explicar consultas vacías sin inferir denegación.
+- HKQuantitySample de pulso -> muestra individual; pasos conservan intervalo
+  startDate/endDate/count. Conservar sourceRevision, no filtrar solo Apple Watch.
+- Usar muestras originales para sincronización; estadísticas acumuladas solo
+  si el flujo requiere mostrar totales combinados, nunca como registros fuente.
+Salida: lectura contextual validada en dispositivo físico y mapper contractual
+probado; tracking sigue independiente de salud. Sin correlación con sesiones.
+Áreas: teachLog/Health/, Presentation/Health/, Profile/, Domain/, Data/,
+Network/, Configuration/, teachLog.xcodeproj/project.pbxproj, teachLogTests/.
+Pruebas: no disponibilidad, resultados vacíos, fuentes múltiples e intervalos
+de pasos y pulso; no declarar resuelto el permiso de lectura por inferencia.
+
+S12 — Persistencia y sincronización incremental de salud
+Dependencias: S10/S11 y confirmación explícita del protocolo de D08.
+Trabajo:
+- HealthOutboxRecord/HealthSyncStateRecord por teacherId/tipo; identidad única
+  y operaciones UPSERT/DELETE conforme al contrato iOS finalmente aprobado.
+- HKAnchoredObjectQuery con anchor independiente por tipo y usuario, archivado
+  como Data; persistir operaciones antes de avanzar estado de lectura.
+- Carga inicial, cambios concurrentes, deletedObjects, recuperación y retención;
+  separar operaciones pendientes y confirmadas según protocolo acordado.
+- HKObserverQuery y background delivery contextual con ejecución oportunista.
+- Validar semántica de respuesta de salud distinta a tracking. Si se conserva
+  el contrato legado aprobado: 1–1000 operaciones, máximo 10 MiB, metadata
+  64 KiB, JSON sin GZIP; results completos con índice/tipo/id coincidentes y
+  estados ACCEPTED/UPDATED/IGNORED/DELETED. Fail-all confirma cero operaciones.
+- Aplicar límites/resultados del contrato elegido si difieren; no asumir que
+  un endpoint neutral o separado hereda automáticamente esos valores.
+- Gestionar 400/409/413/415/422 funcionales, división de lotes cuando proceda,
+  401 coordinado, 403 sin retry y 5xx/red con backoff; no avanzar confirmación
+  remota con operaciones fallidas ni descartar registros excesivos silenciosamente.
+Salida: reintentos idempotentes, anchors/operaciones sobreviven cierre y logout,
+sin cruces de usuario ni alteración de granularidad fuente.
+Áreas: teachLog/Health/, Domain/, Data/, Persistence/, Network/, App/,
+Presentation/Health/, Configuration/, teachLogTests/.
+Pruebas: caída entre lectura/persistencia/envío/ACK, DELETE, respuesta incongruente,
+batch mixto, tamaño excesivo, conflicto de versión y background en iPhone físico.
+
+S13 — Paridad completa y preparación de distribución
+Dependencias: S01–S12; D09 para build de producción.
+Trabajo:
+- Ejecutar matriz §6 y pruebas end-to-end con servicios reales configurados;
+  separar evidencia de mocks, simulador y dispositivo físico.
+- Revisar VoiceOver, Dynamic Type, contraste, claro/oscuro, Reduce Motion y
+  controles táctiles en todas las pantallas y sheets.
+- Verificar compilación Release, URLs HTTPS, ATS, firma, bundle identifier,
+  plist, entitlements e icono 1024×1024 sin canal alfa.
+- Preparar política de privacidad accesible para sincronización de salud y
+  declaraciones App Store coherentes con datos realmente usados.
+- Revisar ausencia de secretos, IP privadas y payloads sensibles en repositorio
+  o logs; no incluir notas, filtros avanzados ni dashboards no solicitados.
+Salida: evidencias registradas y build distribuible cuando configuración,
+contratos y firma estén completos. La publicación no forma parte de crear este
+roadmap; si falta salud, declarar entrega de tracking parcial, no paridad total.
+Áreas: archivos afectados por hallazgos dentro del alcance; listado previo
+obligatorio. Actualizar roadmap_ios.txt con resultados y pendientes reales.
+
+5. DEFINICIÓN DE TERMINADO Y COMANDOS DE VALIDACIÓN
+==================================================
+
+Para cada sprint:
+1. Revisar contexto, dependencias y contratos; presentar plan y rutas exactas.
+2. Implementar incremento sin refactors laterales ni cambios de arquitectura
+   adicionales. Informar contradicciones antes de modificar código dependiente.
+3. Probar dominio, repositorios con almacenamiento temporal y estados UI críticos
+   afectados. Cada capa se prueba cuando existe, sin tests que solo repitan código.
+4. Compilar y ejecutar pruebas pertinentes; revisar manualmente cambios visuales
+   con accesibilidad. Salud exige dispositivo físico además del simulador.
+5. Registrar comandos, resultados, entorno, archivos modificados, limitaciones y
+   decisiones pendientes aquí. No confundir compilar con validación end-to-end.
+
+Descubrir configuración real antes de sustituir esquema/destino:
+  xcodebuild -list -project teachLog.xcodeproj
+  xcodebuild -showdestinations -project teachLog.xcodeproj -scheme <esquema_real>
+
+Compilar y probar usando un destino efectivamente disponible:
+  xcodebuild -project teachLog.xcodeproj -scheme <esquema_real> \
+    -destination 'platform=iOS Simulator,id=<UDID_disponible>' build
+  xcodebuild -project teachLog.xcodeproj -scheme <esquema_real> \
+    -destination 'platform=iOS Simulator,id=<UDID_disponible>' test
+  git diff --check
+
+Los placeholders de comandos son parámetros por descubrir, no valores ejecutados.
+SwiftFormat/SwiftLint únicamente si ya existen en el proyecto. Para este cambio
+documental validar contenido, cobertura y rutas; no requiere ejecutar Xcode.
+
+6. MATRIZ DE COBERTURA DE instructionsIos.txt
+============================================
+
+Secciones 1–2, base/arquitectura          -> S00, S01; estructura de §2.
+Secciones 3–4, configuración/endpoints  -> S01–S03, S05–S06, S09, S12.
+Sección 5, navegación/estados            -> S03, S05–S09.
+Sección 6, persistencia/outbox           -> S04, S06–S08, S10, S12.
+Secciones 7–8, invariantes/eventos       -> S04–S08.
+Sección 9, HealthKit                    -> D08, S11–S12.
+Sección 10, recursos                    -> S01, S13.
+Sección 11, secuencia                   -> S00–S13 y dependencias explícitas.
+Sección 12, paridad                     -> escenarios siguientes, cierre S13.
+Sección 13, diferencias de plataforma    -> S01–S04, S10–S12.
+Sección 14, confirmaciones backend      -> D02–D09; formulario ya confirmado.
+
+Escenarios obligatorios de aceptación:
+- Login y refresh rotatorio sin duplicados: S02/S03/S10.
+- Onboarding por usuario y versión dinámica: S03.
+- Sesión/pausas/cronómetro tras cierre forzado: S04/S05.
+- Offline, identidad y secuencia inmutables: S04/S10.
+- Historial remoto persistido y pausas reconstruidas: S06.
+- Editor, límites, huecos según flujo y conflictos: S07/S08.
+- Retrospectivo continuo con conflictos locales/remotos: S08.
+- Logout conserva ambas outboxes y aísla teacherId: S04/S09/S10/S12.
+- Pasos conservan inicio, fin y count: S11/S12.
+- Cambio de zona y DST conservan instantes: S04/S08/S13.
+- VoiceOver, Dynamic Type, contraste, oscuro y Reduce Motion: cada sprint UI/S13.
+- Sesión abandonada, descarte/cancelación y hora real: S08.
+- Sugerencias CRUD y Perfil: S09.
+- Salud contextual, idempotencia, eliminaciones y anchors: S11/S12.
+
+7. SEGUIMIENTO
+==============
+
+Estados: PENDIENTE | EN CURSO | BLOQUEADO | COMPLETADO.
+S00 PENDIENTE — Conciliación de contratos y baseline.
+S01 PENDIENTE — Estructura y configuración.
+S02 PENDIENTE — Keychain y HTTPClient.
+S03 PENDIENTE — Login y onboarding.
+S04 PENDIENTE — Persistencia y eventos.
+S05 PENDIENTE — Home, catálogo y sesiones.
+S06 PENDIENTE — Historial y detalle.
+S07 PENDIENTE — Editor y corrección; cierre de rango depende de S08.
+S08 PENDIENTE — Retrospectivo, conflictos y recuperación.
+S09 PENDIENTE — Sugerencias y Perfil.
+S10 PENDIENTE — Sincronización oportunista.
+S11 PENDIENTE — Salud; implementación condicionada al acuerdo D08.
+S12 PENDIENTE — Sincronización de salud; depende de S11/D08.
+S13 PENDIENTE — Paridad y preparación de distribución.
+
+Por actualización registrar: fecha, sprint, trabajo terminado, rutas reales,
+comandos/resultados, decisiones resueltas, bloqueos y siguiente tarea concreta.
+No marcar COMPLETADO un sprint con criterios requeridos sin verificar.

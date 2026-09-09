@@ -1,0 +1,1142 @@
+REQUISITOS DEL CLIENTE MÓVIL — ACTIVITY TRACKING SERVICE
+=======================================================
+
+Este documento describe el contrato HTTP que debe cumplir la aplicación móvil
+para autenticarse, enviar eventos, consultar sesiones, usar el catálogo,
+gestionar onboarding y proponer actividades al backend actual.
+
+
+1. ENDPOINTS DISPONIBLES
+=======================
+
+Comprobar disponibilidad:
+
+    GET /health
+
+Respuesta esperada:
+
+    HTTP 200 OK
+
+Este endpoint no comprueba la conexión con PostgreSQL; únicamente confirma que
+el proceso HTTP está respondiendo.
+
+Enviar eventos:
+
+    POST /activity-events/batch
+    Content-Type: application/json
+    Authorization: Bearer <JWT>
+
+La URL base depende del ambiente. Ejemplos:
+
+    Local:       http://localhost:3000
+    Producción:  https://<servicio-cloud-run>
+
+Todas las rutas salvo GET /health exigen un JWT RS256 en la cabecera
+Authorization. El backend valida firma, expiración, issuer y audience. El claim
+sub contiene el UUID del usuario y perms debe incluir el permiso requerido.
+
+El servicio de identidad local se encuentra en http://localhost:8080 y renueva
+credenciales mediante:
+
+    POST /auth/api/refresh
+    Content-Type: application/json
+
+    {
+      "token_refresh": "<refresh_token vigente>"
+    }
+
+Tanto el login como el refresh devuelven los campos access_token,
+refresh_token, token_type y expires_in.
+
+Los tokens son rotatorios. Después de un refresh exitoso el cliente debe
+reemplazar de forma atómica el access token y el refresh token almacenados. Ante
+un 401, el cliente coordina un único refresh, reintenta la petición original una
+sola vez y evita que varias solicitudes roten simultáneamente las credenciales.
+Si el refresh falla, elimina las credenciales y solicita autenticación de nuevo;
+los eventos locales pendientes se conservan.
+
+
+2. ESTRUCTURA GENERAL DEL BATCH
+==============================
+
+Cada petición contiene uno o más eventos:
+
+    {
+      "events": [
+        { ...evento... }
+      ]
+    }
+
+Campos del nivel superior:
+
+- events: arreglo no vacío de eventos. Es obligatorio.
+
+El teacher_id se obtiene exclusivamente del claim sub del JWT y no debe
+enviarse en el JSON. Un batch puede contener eventos de varias sesiones del
+docente autenticado.
+
+No existe actualmente un tamaño máximo de batch definido por la aplicación.
+El cliente debe usar lotes razonables para evitar peticiones demasiado grandes
+y conservar los eventos hasta confirmar la respuesta del servidor.
+
+
+3. CAMPOS COMUNES DE CADA EVENTO
+================================
+
+Todo evento debe incluir:
+
+    {
+      "event_id": "UUID",
+      "session_id": "UUID",
+      "device_id": "texto",
+      "sequence_number": 1,
+      "occurred_at": "2026-08-12T14:00:00Z",
+      "event_type": "SessionStarted"
+    }
+
+- event_id: UUID único e inmutable del evento. Debe generarse una sola vez en
+  el móvil y conservarse durante todos los reintentos. El backend lo utiliza
+  como clave de idempotencia.
+- session_id: UUID estable de la sesión. Todos los eventos de una sesión deben
+  reutilizar exactamente el mismo valor.
+- device_id: identificador estable del dispositivo o instalación. Es String,
+  obligatorio y lo administra el cliente.
+- sequence_number: entero de 64 bits con signo. Lo administra el cliente. Debe
+  aumentar para los eventos generados por el dispositivo y servir para
+  desempatar eventos con el mismo occurred_at.
+- occurred_at: instante real en que ocurrió el evento, en formato RFC 3339. Se
+  recomienda enviarlo siempre en UTC con sufijo Z y conservar precisión de
+  segundos o superior.
+- event_type: discriminador exacto y sensible a mayúsculas/minúsculas. Solo se
+  aceptan los valores documentados en la sección siguiente.
+
+El servidor ordena los eventos primero por occurred_at y después por
+sequence_number. No debe usarse la posición dentro del arreglo como garantía de
+orden. El cliente debe mantener un reloj y una secuencia coherentes.
+
+Los UUID de sesión, evento y segmento deben generarse localmente para soportar
+el funcionamiento offline-first. No se deben regenerar al reintentar.
+
+
+4. TIPOS DE EVENTO Y PAYLOADS
+============================
+
+4.1 Iniciar una sesión. Esta sesión hace referencia solo a trackingservice. No es el login de usuario
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 1,
+      "occurred_at": "2026-08-12T14:00:00Z",
+      "event_type": "SessionStarted",
+      "capture_mode": "LIVE"
+    }
+
+SessionStarted debe ser el primer evento cronológico de una sesión nueva. La
+sesión se crea implícitamente; no existe un endpoint separado para crearla.
+capture_mode acepta LIVE o RETROSPECTIVE. Si se omite se utiliza LIVE para
+compatibilidad. El valor pertenece a la sesión y no puede cambiarse después.
+
+
+4.2 Iniciar o cambiar la actividad activa
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 2,
+      "occurred_at": "2026-08-12T14:05:00Z",
+      "event_type": "ActivityStarted",
+      "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+      "activity_definition_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+    }
+
+- segment_id: UUID nuevo para el segmento que comienza.
+- activity_definition_id: UUID de una actividad existente en el catálogo de la
+  base de datos.
+
+La sesión debe estar activa. Si ya había un segmento abierto, este se cierra en
+occurred_at y se crea el nuevo segmento.
+
+
+4.3 Pausar una sesión
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 3,
+      "occurred_at": "2026-08-12T14:30:00Z",
+      "event_type": "SessionPaused"
+    }
+
+Si existe un segmento activo, se cierra en occurred_at.
+
+
+4.4 Reanudar una sesión
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 4,
+      "occurred_at": "2026-08-12T14:40:00Z",
+      "event_type": "SessionResumed",
+      "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc2",
+      "activity_definition_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+    }
+
+- segment_id: UUID nuevo y obligatorio para el segmento reanudado.
+- activity_definition_id: UUID o null. Si se envía null, el backend reutiliza
+  la actividad del último segmento. Esto solo funciona si existe un segmento
+  anterior; de lo contrario el evento será inválido.
+
+
+4.5 Completar una sesión
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 5,
+      "occurred_at": "2026-08-12T15:00:00Z",
+      "event_type": "SessionCompleted"
+    }
+
+Si existe un segmento activo, se cierra en occurred_at. La sesión queda
+completada y no debe recibir nuevas transiciones en vivo.
+
+
+4.6 Crear o editar manualmente un segmento
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 6,
+      "occurred_at": "2026-08-12T16:00:00Z",
+      "event_type": "ActivityEdited",
+      "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+      "activity_definition_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      "started_at": "2026-08-12T14:00:00Z",
+      "ended_at": "2026-08-12T14:30:00Z",
+      "notes": "Preparación de material"
+    }
+
+- segment_id: UUID del segmento que se editará. Si no existe, el backend crea
+  un segmento cerrado con ese UUID.
+- activity_definition_id: UUID de una actividad existente.
+- started_at y ended_at: rango del segmento en RFC 3339. started_at debe ser
+  estrictamente anterior a ended_at.
+- notes: String o null. Es opcional; puede omitirse o enviarse como null cuando
+  no existan observaciones.
+
+Los segmentos de una misma sesión no pueden superponerse. Para dividir una
+sesión en dos actividades, enviar dos ActivityEdited con rangos contiguos,
+segment_id diferentes y sin solapamiento.
+
+
+4.7 Eliminar un segmento
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 7,
+      "occurred_at": "2026-08-12T16:05:00Z",
+      "event_type": "ActivityDeleted",
+      "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1"
+    }
+
+El segment_id debe existir dentro de la sesión.
+
+
+4.8 Editar manualmente el rango de una sesión
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 8,
+      "occurred_at": "2026-08-12T16:10:00Z",
+      "event_type": "SessionEdited",
+      "started_at": "2026-08-12T14:00:00Z",
+      "ended_at": "2026-08-12T15:00:00Z"
+    }
+
+started_at debe ser anterior a ended_at. Todos los segmentos existentes deben
+estar cerrados y completamente contenidos dentro del nuevo rango de sesión.
+
+
+4.9 Cancelar o descartar una sesión sincronizada
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 9,
+      "occurred_at": "2026-08-12T14:20:00Z",
+      "event_type": "SessionCancelled",
+      "reason": "Sesión de prueba"
+    }
+
+SessionCancelled se admite para sesiones Started o Paused. Cierra el segmento
+activo, establece ended_at y conserva eventos y segmentos como historial. No
+puede aplicarse a una sesión Completed. reason es opcional y se conserva en el
+payload histórico del evento. Si la sesión nunca fue sincronizada, el cliente
+puede descartarla únicamente de su almacenamiento local.
+
+
+5. EJEMPLO DE UN BATCH COMPLETO
+==============================
+
+    {
+      "events": [
+        {
+          "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+          "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "device_id": "mobile-installation-01",
+          "sequence_number": 1,
+          "occurred_at": "2026-08-12T14:00:00Z",
+          "event_type": "SessionStarted"
+        },
+        {
+          "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+          "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "device_id": "mobile-installation-01",
+          "sequence_number": 2,
+          "occurred_at": "2026-08-12T14:00:01Z",
+          "event_type": "ActivityStarted",
+          "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+          "activity_definition_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        },
+        {
+          "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5",
+          "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "device_id": "mobile-installation-01",
+          "sequence_number": 3,
+          "occurred_at": "2026-08-12T15:00:00Z",
+          "event_type": "SessionCompleted"
+        }
+      ]
+    }
+
+
+6. RESPUESTA EXITOSA E IDEMPOTENCIA
+===================================
+
+Una petición procesada correctamente devuelve HTTP 200 y:
+
+    {
+      "accepted": [
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+      ],
+      "ignored": [
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+      ],
+      "rejected": [
+        {
+          "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+          "reason": "motivo"
+        }
+      ]
+    }
+
+- accepted: event_id persistidos en esta petición.
+- ignored: event_id que ya existían; se consideran procesados previamente y no
+  deben reenviarse.
+- rejected: eventos rechazados individualmente y su motivo.
+
+En la implementación actual, los errores de dominio normalmente producen un
+error HTTP para la petición completa en vez de llenar rejected. El cliente no
+debe marcar eventos como sincronizados únicamente porque recibió HTTP 200:
+debe comprobar que cada event_id enviado aparece en accepted o ignored.
+
+Algoritmo recomendado de confirmación:
+
+1. Guardar cada evento localmente con estado pendiente.
+2. Enviar un batch usando sus event_id originales.
+3. Si la respuesta es HTTP 200, marcar como sincronizados solamente los UUID
+   presentes en accepted o ignored.
+4. Mantener pendientes los UUID presentes en rejected o ausentes.
+5. Ante timeout, pérdida de red o error 5xx, reintentar con los mismos event_id.
+6. No crear UUID nuevos para un reintento.
+
+
+7. ERRORES HTTP
+===============
+
+- 200 OK: petición procesada; revisar accepted, ignored y rejected.
+- 201 Created: recurso creado correctamente.
+- 204 No Content: eliminación o cancelación completada.
+- 400 Bad Request: batch vacío o regla de dominio inválida, por ejemplo una
+  transición de estado incorrecta, rango inválido o segmentos superpuestos.
+- 401 Unauthorized: token ausente, inválido o expirado.
+- 403 Forbidden: permiso insuficiente o acceso a recursos de otro docente.
+- 404 Not Found: la sesión no existe y el primer evento nuevo de esa sesión no
+  es SessionStarted.
+- 409 Conflict: código duplicado, estado incompatible con la operación o un
+  recurso que tiene registros asociados.
+- 415 Unsupported Media Type: falta Content-Type: application/json o el tipo de
+  contenido no es aceptado por el extractor HTTP.
+- 422 Unprocessable Entity o 400 Bad Request: JSON con campos faltantes, tipos
+  incorrectos, UUID/fechas inválidos o event_type desconocido, según el tipo de
+  error de deserialización.
+- 500 Internal Server Error: fallo de persistencia o infraestructura.
+
+Los errores de aplicación, autenticación, validación de JSON/query/path y rutas
+inexistentes usan este formato:
+
+    {
+      "error": "descripción"
+    }
+
+El cliente debe tomar decisiones por el código HTTP; el texto de error es
+informativo y puede ampliarse sin cambiar el contrato.
+
+
+8. REGLAS OFFLINE-FIRST DEL CLIENTE
+===================================
+
+- Persistir localmente el evento antes de actualizar la interfaz como exitoso.
+- Conservar event_id, session_id, segment_id, device_id, sequence_number y
+  occurred_at originales durante toda la sincronización.
+- Mantener un contador de sequence_number persistente por dispositivo para que
+  no se reinicie al cerrar la aplicación.
+- Enviar el instante del evento, no el instante posterior de sincronización.
+- Procesar la respuesta por event_id, no por posición en el arreglo.
+- Permitir que un batch contenga varias sesiones del usuario autenticado.
+- No enviar un arreglo events vacío.
+- En una sesión nueva, garantizar que SessionStarted sea el primer evento al
+  ordenar por occurred_at y sequence_number.
+- No suponer que el orden de llegada reemplaza occurred_at y sequence_number.
+- Enviar siempre HTTPS en producción.
+
+El backend no valida actualmente que sequence_number sea único o estrictamente
+consecutivo, ni que device_id tenga un formato concreto. Estas responsabilidades
+permanecen en el cliente y no deben omitirse por falta de validación del servidor.
+
+
+9. CORS Y CONFIGURACIÓN DEL DESPLIEGUE
+=====================================
+
+Una aplicación móvil nativa normalmente no está sujeta a CORS. Si el cliente se
+ejecuta como aplicación web o dentro de un WebView que aplica políticas de
+origen, su origen debe coincidir exactamente con CORS_ALLOWED_ORIGIN configurado
+en el backend. Se permiten GET, POST, PUT, PATCH y DELETE, además de las
+cabeceras Content-Type y Authorization.
+
+
+10. DATOS QUE EL MÓVIL DEBE RECIBIR DE OTRO SERVICIO O CONFIGURACIÓN
+===================================================================
+
+Antes de registrar eventos, el cliente necesita disponer de:
+
+- JWT vigente del usuario autenticado.
+- activity_definition_id válidos del catálogo de actividades.
+- URL base del Activity Tracking Service para el ambiente actual.
+- Un device_id estable generado o recuperado localmente.
+
+Este servicio no realiza login ni emite tokens. La autenticación corresponde al
+servicio de identidad, pero el catálogo se consulta directamente mediante
+GET /activity-definitions.
+
+
+11. CONSULTA DE SESIONES
+=======================
+
+Teacher consulta únicamente sus sesiones; admin puede consultar todas.
+
+    GET /activity-sessions
+
+Filtros opcionales: state, started_from, started_to, limit y offset. state
+acepta Started, Paused, Completed o Cancelled. Las fechas usan RFC 3339. limit
+acepta 1 a 100 y vale 20 por defecto; offset inicia en 0.
+
+    GET /activity-sessions/active
+
+Devuelve la sesión activa del docente autenticado o null.
+
+    GET /activity-sessions/{session_id}
+
+Devuelve detalle, segmentos e historial. Un docente no puede consultar sesiones
+de otro docente.
+
+
+12. CATÁLOGO DE ACTIVIDADES
+==========================
+
+Teacher y admin pueden consultar. El docente recibe únicamente definiciones
+activas, aunque envíe active=false.
+
+    GET /activity-definitions?active=true&search=PLANNING&limit=20&offset=0
+    GET /activity-definitions/{id}
+
+Solo admin puede administrar:
+
+    POST /activity-definitions
+    { "code": "COURSE_PLANNING", "name": "Planeación", "description": null }
+
+    PUT /activity-definitions/{id}
+    { "code": "COURSE_PLANNING", "name": "Planeación", "description": null }
+
+    PATCH /activity-definitions/{id}/status
+    { "active": false }
+
+    DELETE /activity-definitions/{id}
+
+code acepta letras mayúsculas, números, guion y guion bajo, tiene máximo 100
+caracteres y debe ser único. name es obligatorio y tiene máximo 255 caracteres.
+DELETE devuelve 409 si existen segmentos asociados.
+
+
+13. ONBOARDING DEL DOCENTE
+==========================
+
+Requiere permiso teacher y siempre usa el UUID de sub.
+
+    GET /users/me/onboarding
+
+Si el registro no existe, el backend lo crea como Pending.
+
+    PATCH /users/me/onboarding
+    { "status": "Completed" }
+
+La operación es idempotente, establece completed_at y no permite volver a
+Pending. teacher_id no debe enviarse.
+
+
+14. SUGERENCIAS DE ACTIVIDADES
+==============================
+
+Crear como docente:
+
+    POST /activity-suggestions
+    {
+      "proposed_name": "Nueva actividad",
+      "proposed_description": "Descripción opcional"
+    }
+
+Consultar:
+
+    GET /activity-suggestions
+    GET /activity-suggestions/{id}
+
+Filtros: status, created_from, created_to, limit y offset. Admin también puede
+usar teacher_id. El docente siempre queda limitado a sus registros. El orden es
+created_at DESC.
+
+Editar mientras permanezca Pending:
+
+    PATCH /activity-suggestions/{id}
+    { "proposed_name": "Nombre ajustado", "proposed_description": null }
+
+Eliminar o cancelar:
+
+    DELETE /activity-suggestions/{id}
+
+- Pending se elimina físicamente.
+- Approved pasa a Cancelled y elimina la definición creada si no tiene
+  segmentos asociados.
+- Si existen segmentos devuelve 409 y no modifica ningún registro.
+- Rejected y Cancelled permanecen como historial y no pueden eliminarse.
+
+Solo admin puede revisar mediante PATCH /activity-suggestions/{id}/review.
+
+Aprobar:
+
+    {
+      "status": "Approved",
+      "review_comment": "Aprobada",
+      "code": "NEW_ACTIVITY",
+      "name": "Nueva actividad",
+      "description": null
+    }
+
+Rechazar:
+
+    { "status": "Rejected", "review_comment": "Motivo obligatorio" }
+
+La aprobación y la creación de activity_definitions son transaccionales.
+
+
+15. FORMAS DE RESPUESTA
+=======================
+
+Las fechas se devuelven como RFC 3339 y los identificadores como UUID String.
+
+Resumen de sesión:
+
+    {
+      "id": "UUID",
+      "state": "Completed",
+      "capture_mode": "LIVE",
+      "started_at": "2026-08-12T14:00:00Z",
+      "ended_at": "2026-08-12T15:00:00Z",
+      "total_duration_seconds": 3600,
+      "segment_count": 2
+    }
+
+El detalle agrega teacher_id, version, created_at, updated_at, segments y
+events. Cada segmento contiene id, activity_definition_id, activity_name,
+started_at, ended_at y notes. Cada evento contiene id, device_id,
+sequence_number, event_type, occurred_at y payload.
+
+Definición de actividad:
+
+    {
+      "id": "UUID",
+      "code": "COURSE_PLANNING",
+      "name": "Planeación",
+      "description": null,
+      "active": true,
+      "created_at": "RFC3339",
+      "updated_at": "RFC3339"
+    }
+
+Onboarding:
+
+    {
+      "teacher_id": "UUID",
+      "status": "Pending",
+      "completed_at": null,
+      "created_at": "RFC3339",
+      "updated_at": "RFC3339"
+    }
+
+Sugerencia:
+
+    {
+      "id": "UUID",
+      "teacher_id": "UUID",
+      "proposed_name": "Nueva actividad",
+      "proposed_description": null,
+      "status": "Pending",
+      "review_comment": null,
+      "reviewed_at": null,
+      "reviewed_by": null,
+      "created_activity_definition_id": null,
+      "created_at": "RFC3339",
+      "updated_at": "RFC3339"
+    }
+
+Los endpoints de listado devuelven arreglos JSON directos. No existe un objeto
+envolvente con total o next_page; el cliente controla limit y offset.
+
+
+16. LIMITACIONES DEL CONTRATO ACTUAL
+===================================
+
+- No hay límite explícito de eventos por batch.
+- No hay versionado de la API en la ruta.
+- GET /health no verifica PostgreSQL.
+- El Activity Tracking Service valida JWT, pero no realiza login ni emite tokens;
+  la emisión y renovación corresponden al servicio de identidad.
+
+__
+
+Diseño funcional acordado — Aplicación de registro de actividades docentes
+
+1. Objetivo general
+
+La aplicación debe permitir al docente registrar el tiempo dedicado a
+sus actividades académicas con la menor fricción posible.
+
+Principio central:
+
+Registrar el tiempo debe requerir el mínimo esfuerzo. La clasificación y
+corrección del tiempo puede realizarse durante la sesión o
+posteriormente.
+
+La interfaz no debe exponer conceptos técnicos del dominio como eventos,
+segmentos, timeline, ActivityDefinition o SessionStarted. Para el
+usuario se hablará de sesiones, actividades, distribución del tiempo,
+historial, etc.
+
+2. Flujo inicial y encuesta obligatoria
+
+Al abrir la aplicación:
+
+App -> ¿Usuario autenticado? -> No: Login -> Sí: comprobar si la
+encuesta inicial requerida está completada -> No: mostrar encuesta
+inicial -> Sí: Home
+
+La condición no debe depender solamente de si es la primera instalación
+de la aplicación. El estado de la encuesta debe estar asociado al
+usuario y persistido en backend, de manera que sobreviva a
+reinstalaciones o cambios de dispositivo.
+
+La encuesta inicial y el perfil son conceptos diferentes.
+
+3. Navegación principal
+
+Se plantea una navegación inferior sencilla con tres destinos:
+
+-   Inicio
+-   Historial
+-   Perfil
+
+“Sugerir actividad” no será una sección principal. Se accederá a ella
+desde el selector de actividades.
+
+4. Home / Inicio
+
+Home debe adaptarse al estado actual del usuario.
+
+Sin sesión activa:
+
+-   Acción principal: “Iniciar sesión”.
+-   Acción secundaria: “Registrar actividad pasada”.
+-   Mostrar pendientes cuando existan.
+-   Mostrar sesiones recientes.
+
+Con sesión activa:
+
+-   Mostrar claramente que existe una sesión en curso.
+-   Mostrar cronómetro.
+-   Mostrar hora de inicio.
+-   Mostrar actividad actual o “Sin especificar”.
+-   Pausar.
+-   Finalizar.
+-   Mantener acceso a información secundaria sin competir con las
+    acciones principales.
+
+La pantalla debe responder rápidamente a la pregunta del usuario:
+“¿Estoy registrando tiempo en este momento?”.
+
+5. Inicio de una sesión
+
+No será obligatorio seleccionar una actividad antes de iniciar.
+
+El usuario podrá:
+
+-   Iniciar inmediatamente sin actividad.
+-   Seleccionar una actividad opcionalmente.
+
+Esto permite capturar primero el intervalo temporal y clasificarlo
+después.
+
+Internamente una sesión puede comenzar sin una actividad asociada a su
+primer periodo.
+
+6. Cronómetro
+
+Sí se utilizará un cronómetro como representación visual de la sesión
+activa.
+
+El cronómetro:
+
+-   Informa claramente que existe una sesión activa.
+-   Muestra el tiempo transcurrido.
+-   Debe mostrar también la hora de inicio.
+
+El cronómetro NO será la fuente de verdad temporal.
+
+El tiempo real seguirá derivándose de timestamps, eventos, pausas y
+segmentos. No se enviará al backend un contador cada segundo.
+
+Esto permite recuperar correctamente una sesión aunque Android suspenda
+o cierre el proceso.
+
+7. Pausar y reanudar
+
+Al pausar una sesión se mostrará:
+
+-   Continuar con la misma actividad.
+-   Continuar con otra actividad.
+-   Finalizar.
+
+Si continúa con la misma actividad, se mantiene la clasificación
+anterior.
+
+Si continúa con otra actividad, se abre un nuevo segmento dentro de la
+misma sesión.
+
+Para el usuario no se utilizará el término “segmento”; simplemente
+entenderá que comenzó a trabajar en otra actividad.
+
+8. Finalizar una sesión
+
+Al pulsar “Finalizar” no se añadirá un diálogo redundante de
+confirmación.
+
+Se mostrará un resumen con:
+
+-   Hora de inicio.
+-   Hora de finalización.
+-   Duración total.
+-   Distribución del tiempo por actividades.
+-   Tiempo todavía sin clasificar, si existe.
+
+Acciones:
+
+-   Ajustar distribución.
+-   Guardar sesión.
+
+El propio resumen funciona como confirmación antes de guardar.
+
+9. Distribución y edición del tiempo
+
+Debe existir un editor reutilizable de distribución temporal.
+
+Permitirá:
+
+-   Asignar actividades.
+-   Dividir un periodo.
+-   Cambiar actividades.
+-   Corregir la distribución.
+-   Mantener periodos sin clasificar cuando sea necesario.
+
+Ejemplo:
+
+08:00 - 09:00 Preparación de clases 09:00 - 10:30 Evaluación 10:30 -
+11:00 Orientación
+
+La acción conceptual “Dividir periodo” permitirá transformar un
+intervalo en varios bloques y asignar una actividad a cada uno.
+
+El mismo editor debe reutilizarse desde:
+
+-   Resumen al finalizar una sesión.
+-   Registro de una actividad pasada.
+-   Edición de una sesión desde el historial.
+-   Recuperación/corrección de una sesión abandonada.
+
+10. Guardar sesiones sin clasificar
+
+Se permitirá guardar una sesión aunque todo o parte de su tiempo no
+tenga actividad asignada.
+
+Es preferible conservar el intervalo temporal y permitir su
+clasificación posterior antes que perder el registro.
+
+Home podrá mostrar sesiones pendientes de completar, por ejemplo:
+
+“Ayer · 45 min sin clasificar” “Completar”
+
+11. Registrar actividad pasada
+
+Debe existir explícitamente la opción “Registrar actividad pasada” en
+Home, debajo de “Iniciar sesión” y con menor jerarquía visual.
+
+Caso de uso:
+
+El docente olvidó iniciar el registro y posteriormente quiere indicar
+que trabajó durante un periodo determinado.
+
+Formulario inicial:
+
+-   Primera vista: contexto académico y fecha.
+-   Segunda vista: construcción secuencial del bloque de actividades.
+-   Para la primera actividad: hora inicial, actividad y duración.
+-   La hora final se calcula como hora inicial más duración.
+-   Al agregar otra actividad, la anterior queda bloqueada y la nueva comienza
+    automáticamente en la hora final anterior.
+-   En cada nueva actividad solo se seleccionan actividad y duración.
+-   Solo la última actividad del bloque permanece editable.
+-   Para corregir una actividad bloqueada deben eliminarse primero todas las
+    actividades posteriores.
+-   La hora final del registro corresponde a la hora final de la última actividad.
+
+El usuario podrá:
+
+-   Agregar una o varias actividades contiguas.
+-   Eliminar la última actividad para corregir la actividad anterior.
+-   Guardar cuando todas las actividades tengan actividad y duración válida.
+
+El registro retrospectivo no admite espacios internos, solapamientos ni tiempo
+sin clasificar. La duración debe ser mayor que cero y el bloque completo debe
+estar dentro del periodo académico seleccionado y no solaparse con sesiones
+existentes.
+
+El registro retrospectivo es diferente de editar una sesión existente.
+
+Debe conservarse en los datos la diferencia entre captura en vivo y
+registro retrospectivo (capture mode), aunque no necesariamente tenga
+gran prominencia visual.
+
+12. Historial
+
+Existirá una sección principal de Historial.
+
+Mostrará sesiones agrupadas temporalmente con información resumida:
+
+-   Fecha.
+-   Hora inicial/final.
+-   Duración.
+-   Actividades principales.
+-   Tiempo sin clasificar, cuando exista.
+
+Una sesión pendiente podrá mostrar una acción “Completar”.
+
+Inicialmente no se requieren filtros avanzados. Semana, mes o rango
+personalizado pueden incorporarse posteriormente.
+
+13. Detalle de sesión
+
+Desde Historial se podrá abrir el detalle.
+
+Debe mostrar:
+
+-   Fecha.
+-   Inicio.
+-   Fin.
+-   Duración.
+-   Distribución temporal.
+-   Actividades.
+
+Debe permitirse editar una sesión finalizada para realizar correcciones.
+
+Las correcciones pueden incluir:
+
+-   Cambiar hora de inicio.
+-   Cambiar hora de finalización.
+-   Cambiar distribución.
+-   Dividir periodos.
+-   Reasignar actividades.
+
+En la primera fase de edición histórica, el inicio y fin de la sesión y las
+pausas registradas permanecen fijos. Cada periodo de actividad puede abrirse en
+un editor focalizado para distribuir únicamente su intervalo original:
+
+-   La actividad original conserva su inicio y tipo.
+-   Al reducir la duración queda tiempo disponible dentro del mismo periodo.
+-   Una nueva actividad comienza al finalizar la anterior y absorbe inicialmente
+    todo el tiempo restante.
+-   Solo la última actividad agregada permanece editable.
+-   Al eliminarla, la anterior vuelve a absorber el tiempo liberado.
+-   Confirmar exige clasificar todo el intervalo original; cancelar descarta la
+    distribución local del periodo.
+-   Las pausas existentes se muestran y respetan, pero no se crean ni modifican.
+
+Las modificaciones deben respetar las invariantes temporales del
+dominio.
+
+14. Detección de solapamientos
+
+Al registrar actividades pasadas o modificar horarios, la aplicación
+debe detectar conflictos con periodos existentes.
+
+No se deben resolver silenciosamente los solapamientos.
+
+La interfaz debe informar qué periodo existente entra en conflicto y
+permitir al usuario revisar los horarios o cancelar la operación.
+
+15. Sesiones abandonadas o sin finalizar
+
+Debe contemplarse el caso de una sesión que permanece abierta durante un
+periodo anormal porque:
+
+-   El usuario cerró la aplicación.
+-   Android terminó el proceso.
+-   El teléfono se apagó.
+-   El usuario olvidó finalizarla.
+
+Al regresar se debe informar que existe una sesión sin finalizar.
+
+Opciones previstas:
+
+-   Continuar sesión.
+-   Finalizar y corregir.
+-   Descartar, sujeto a las reglas definitivas del dominio.
+
+“Finalizar y corregir” permitirá especificar la hora real de
+finalización y ajustar posteriormente la distribución.
+
+16. Selector de actividades
+
+El selector debe ser fácil de utilizar.
+
+Elementos previstos:
+
+-   Búsqueda.
+-   Actividades recientes.
+-   Listado completo.
+-   Acción “Sugerir una actividad”.
+
+Las actividades recientes pueden reducir pasos sin obligar al usuario a
+gestionar favoritos.
+
+17. Sugerir nuevas actividades
+
+Si un docente no encuentra una actividad adecuada, podrá seleccionar
+“Sugerir una actividad” desde el selector.
+
+Formulario previsto:
+
+-   Nombre sugerido.
+-   Descripción.
+-   Justificación o explicación de por qué debería incorporarse.
+
+La sugerencia quedará en estado pendiente de revisión.
+
+Estados conceptuales:
+
+-   Pending.
+-   Approved.
+-   Rejected.
+
+Una sugerencia NO se convertirá automáticamente en una actividad
+disponible.
+
+Cuando el equipo administrador la apruebe, podrá incorporarse al
+catálogo oficial de actividades.
+
+Esto evita duplicados y variaciones innecesarias en los nombres del
+catálogo.
+
+18. Perfil
+
+Existirá una vista de Perfil.
+
+Podrá mostrar:
+
+-   Nombre.
+-   Correo.
+-   Información institucional/académica relevante.
+-   Estado de la encuesta inicial.
+-   Cerrar sesión.
+
+Perfil y encuesta inicial permanecen separados conceptualmente.
+
+19. Pendientes
+
+Home podrá mostrar contextualmente una sección “Pendientes” cuando sea
+necesario.
+
+Ejemplos:
+
+-   Sesión con tiempo sin clasificar.
+-   Sesión sin finalizar.
+-   Requisito pendiente relacionado con la encuesta.
+
+No se requiere inicialmente una pantalla independiente de Pendientes.
+
+Si no hay pendientes, la sección simplemente no aparece.
+
+20. Offline y sincronización
+
+El registro debe poder continuar aunque no exista conexión.
+
+La interfaz no mostrará errores técnicos HTTP al usuario.
+
+Podrá mostrar estados discretos como:
+
+-   Pendiente de sincronizar.
+-   Sincronizado.
+
+La arquitectura basada en eventos y envío por lotes debe permitir
+sincronizar posteriormente.
+
+21. Health Connect / wearables
+
+La integración con Health Connect y wearables queda contemplada como
+evolución futura.
+
+Los permisos relacionados con salud no deben solicitarse
+innecesariamente al iniciar la aplicación.
+
+Se solicitarán contextualmente cuando el usuario utilice la
+funcionalidad correspondiente.
+
+No forma parte del núcleo inicial del MVP.
+
+22. Notas de sesión
+
+Para esta versión se decide NO incorporar notas de sesión.
+
+No se añadirá:
+
+-   Nota general en ActivitySession.
+-   Nota por segmento.
+-   Campo de notas en la interfaz.
+
+Se evita introducir información libre adicional y complejidad que
+actualmente no es necesaria.
+
+La decisión puede revisarse en una versión futura.
+
+23. Principios UX acordados
+
+1.  Capturar tiempo primero; clasificar después cuando sea necesario.
+2.  La actividad es opcional al iniciar.
+3.  Evitar conceptos técnicos del dominio en la interfaz.
+4.  Reducir confirmaciones y pasos innecesarios.
+5.  Permitir correcciones posteriores.
+6.  Permitir sesiones parcial o totalmente sin clasificar.
+7.  Reutilizar el mismo editor temporal para los diferentes casos de
+    corrección/distribución.
+8.  Home debe priorizar claramente iniciar/gestionar la sesión actual.
+9.  Funciones poco frecuentes deben quedar en segundo nivel.
+10. Evitar dashboards o métricas de productividad innecesarias en la
+    primera versión.
+11. El cronómetro es una representación visual, no la fuente de verdad.
+12. No resolver automáticamente conflictos temporales sin conocimiento
+    del usuario.
+
+24. Escenarios/pantallas a diseñar
+
+Antes de implementación visual se contemplarán al menos estos
+escenarios:
+
+1.  Login
+2.  Encuesta inicial (el formulario que existe actu)
+3.  Home sin sesión
+4.  Home con sesión activa
+5.  Seleccionar actividad
+6.  Sesión activa + cronómetro
+7.  Sesión pausada
+8.  Reanudar con misma actividad
+9.  Reanudar cambiando actividad
+10. Finalizar + resumen
+11. Distribuir/editar tiempo
+12. Registrar actividad pasada
+13. Historial
+14. Detalle/corrección de sesión
+15. Sesión abandonada/recuperación
+16. Sugerir actividad
+17. Perfil
+18. Offline/sincronización
+
+No necesariamente corresponden a 18 Activities o pantallas Compose
+independientes. Varios serán estados de una misma pantalla y compartirán
+componentes.
+
+25. Modelo conceptual resultante
+
+La aplicación permite diferentes caminos para terminar produciendo el
+mismo modelo de información:
+
+-   Registro en vivo.
+-   Registro retrospectivo.
+-   Recuperación de sesión.
+-   Corrección posterior.
+
+Todos terminan representándose mediante una sesión y su distribución
+temporal entre actividades.
+
+ActivitySession: - representa el intervalo global de trabajo.
+
+ActivitySegment / timeline: - representa cómo se distribuyó ese
+intervalo entre diferentes actividades.
+
+ActivityDefinition: - representa el catálogo controlado de tipos de
+actividad.
+
+La interfaz ofrece distintas formas sencillas de construir y corregir
+esos datos sin exponer al docente la complejidad interna.
+
+26. Próximo paso recomendado
+
+Antes de definir colores, tipografías o estilo visual, crear un mapa de
+navegación y estados.
+
+Después:
+
+1.  Wireframes.
+2.  Validación del flujo.
+3.  Mockups visuales.
+4.  Implementación en Jetpack Compose.
+5.  Comparación de screenshots reales contra el diseño.
+6.  Ajustes visuales y funcionales.

@@ -1,0 +1,379 @@
+TEACHLOG IOS NATIVO — INSTRUCCIONES DE MIGRACIÓN
+=================================================
+
+Fuente revisada: proyecto Android actual al 2026-09-09.
+Objetivo sugerido: iOS 17+, Swift 6, SwiftUI, async/await, SwiftData y HealthKit.
+
+1. CONTENIDO DE ESTA CARPETA
+============================
+
+Sources/Domain/TeachLogDomain.swift
+    Modelos de dominio y eventos independientes de UI y persistencia.
+
+Sources/Network/TeachLogAPIContracts.swift
+    DTO Codable que conservan las claves JSON actuales del backend.
+
+Sources/Network/APIConfiguration.swift
+    Configuración de servicios y catálogo de endpoints.
+
+Sources/Health/HealthKitRecordMapper.swift
+    Mapeo de HKQuantitySample de frecuencia cardiaca y pasos al contrato actual.
+    Requiere resolver primero la incompatibilidad contractual descrita en 9.4.
+
+Sources/Design/TeachLogTheme.swift
+    Colores equivalentes al tema Android actual.
+
+Configuration/
+    Ejemplos de xcconfig, entitlement de HealthKit y claves de Info.plist.
+
+Resources/
+    AppIcon de 1024 px, catálogo mínimo y SVG fuente.
+
+Reference/
+    Reglas funcionales, navegación, contrato backend, modelo local y contrato
+    de Health Connect tomados del proyecto Android.
+
+Los archivos Swift no incluyen vistas completas ni persistencia ejecutable. Son
+una base contractual para evitar reinterpretar modelos y JSON al crear el target
+iOS.
+
+2. CREAR EL PROYECTO XCODE
+==========================
+
+1. Crear un proyecto App para iOS con interfaz SwiftUI y lenguaje Swift.
+2. Usar iOS 17 como deployment target si se utilizará SwiftData.
+3. Crear grupos: App, Presentation, Domain, Data, Network, Persistence, Health,
+   Design y Resources.
+4. Arrastrar Sources y Resources al proyecto marcando "Copy items if needed".
+5. No incorporar Configuration/*.example directamente: duplicarlos, retirar
+   `.example` y asociarlos a Debug/Release desde Project > Info > Configurations.
+6. Definir un bundle identifier propio; no reutilizar
+   co.edu.unicauca.teachlog si no está registrado para el equipo de Apple.
+7. Añadir la capability HealthKit únicamente cuando se implemente la pantalla
+   contextual de salud.
+
+Arquitectura equivalente:
+
+    Presentation (SwiftUI + @Observable/@MainActor)
+        -> Domain (modelos y casos de uso)
+        -> Data (repositorios)
+            -> Network (URLSession)
+            -> Persistence (SwiftData)
+            -> Health (HealthKit)
+
+No colocar URLSession, SwiftData o HealthKit dentro de Views.
+
+3. CONFIGURACIÓN Y RED
+======================
+
+Servicios actuales:
+
+    AUTH_BASE_URL      puerto local 8080
+    FORMS_BASE_URL     puerto local 8081
+    TRACKING_BASE_URL  puerto local 8082
+    WEARABLE_BASE_URL  puerto local 8084
+
+En simulador iOS, localhost apunta al Mac y puede utilizar 127.0.0.1. En un
+iPhone físico debe utilizarse la IP LAN del Mac. Los ejemplos xcconfig no
+incluyen ninguna IP real del desarrollador.
+
+Producción debe usar HTTPS. Si durante desarrollo se usa HTTP, añadir una
+excepción ATS limitada al hostname local en un Info-Debug.plist; no habilitar
+NSAllowsArbitraryLoads en Release.
+
+Implementar un HTTPClient actor basado en URLSession:
+
+- JSONDecoder.keyDecodingStrategy = .useDefaultKeys porque los CodingKeys ya
+  conservan snake_case.
+- Fechas del backend: RFC 3339/ISO 8601 UTC. Aceptar fracciones de segundo.
+- Authorization: "<token_type> <access_token>".
+- Ante 401 coordinar un único refresh dentro de un actor, actualizar ambos
+  tokens atómicamente y reintentar la solicitud original una sola vez.
+- Ante fallo de refresh borrar credenciales, conservar outboxes y volver a
+  Login.
+- No reintentar automáticamente 403 ni rechazos funcionales.
+- No registrar JWT, contraseñas ni payloads de salud.
+
+Guardar access_token y refresh_token en Keychain, no en UserDefaults ni
+SwiftData. Guardar token_type y expires_in junto a las credenciales.
+
+4. ENDPOINTS QUE DEBEN REPLICARSE
+=================================
+
+Auth (AUTH_BASE_URL):
+
+    POST auth/api/login
+    POST auth/api/refresh
+
+Forms (FORMS_BASE_URL):
+
+    GET  forms/{form_id}/last_version
+    POST forms/{form_id}/versions/{version_id}/saveresponse
+
+Tracking (TRACKING_BASE_URL):
+
+    GET    users/me/onboarding
+    PATCH  users/me/onboarding
+    GET    users/me/teaching-contexts
+    GET    activity-definitions
+    GET    activity-definitions/{id}
+    GET    activity-sessions
+    GET    activity-sessions/active
+    GET    activity-sessions/{session_id}
+    POST   activity-events/batch
+    POST   activity-suggestions
+    GET    activity-suggestions
+    GET    activity-suggestions/{id}
+    PATCH  activity-suggestions/{id}
+    DELETE activity-suggestions/{id}
+
+Wearable (WEARABLE_BASE_URL):
+
+    POST health-data/batch
+
+Consultar Sources/Network para parámetros y DTO. El teacher_id se obtiene del
+claim sub del JWT y no debe enviarse en batches de tracking o salud.
+
+5. FLUJO DE NAVEGACIÓN
+======================
+
+Raíz:
+
+    credenciales ausentes                         -> Login
+    credenciales presentes + onboarding pendiente -> Onboarding
+    credenciales presentes + onboarding completo  -> Main
+
+Main usa TabView con solo Inicio, Historial y Perfil. Selector de actividad,
+sugerencia, registro retrospectivo, detalle/editor y salud son sheets o rutas
+secundarias. La definición completa está en Reference/navigation-and-states.txt.
+
+Estados principales de sesión:
+
+    STARTED -> PAUSED -> STARTED
+    STARTED/PAUSED -> COMPLETED
+    STARTED/PAUSED -> CANCELLED
+
+El cronómetro se calcula siempre desde timestamps y pausas. Timer/TimelineView
+solo refresca la representación; nunca persiste un contador por segundo.
+
+6. PERSISTENCIA OFFLINE-FIRST
+==============================
+
+Implementar SwiftData con un ModelContainer compartido. El esquema equivalente
+está en Reference/local-persistence-schema.md.
+
+Operaciones que deben ser atómicas mediante un ModelContext dedicado:
+
+- Cambiar sesión/segmentos/pausas y crear el PendingEvent correspondiente.
+- Reservar sequenceNumber y actualizar DeviceState.
+- Preparar todos los eventos de una sesión retrospectiva.
+- Preparar todos los eventos de una edición.
+- Marcar accepted/ignored como sincronizados.
+
+Reglas obligatorias de la outbox:
+
+- UUID de evento/sesión/segmento inmutable entre reintentos.
+- deviceId estable por instalación.
+- sequenceNumber Int64 creciente y persistente.
+- Orden de envío por sequenceNumber.
+- Solo accepted o ignored pasan a SYNCED.
+- Rejected pasa a ERROR; errores recuperables continúan PENDING.
+- Cerrar sesión no elimina eventos ni operaciones de salud pendientes.
+- Todos los datos se aíslan por teacherId.
+
+Para ejecución diferida:
+
+- Registrar BGAppRefreshTask para intentos oportunistas.
+- Ejecutar sincronización al abrir la app, recuperar conectividad y realizar
+  cambios locales.
+- iOS no garantiza periodicidad exacta ni ejecución cada 1–4 horas.
+- No depender de una tarea en background para conservar una sesión activa: la
+  fuente de verdad son los timestamps locales persistidos.
+
+7. INVARIANTES DE DOMINIO
+=========================
+
+- startedAt < endedAt para sesiones e intervalos cerrados.
+- Segmentos dentro del rango global de sesión.
+- Segmentos sin solapamiento entre sí ni con pausas.
+- Un segmento siempre referencia una actividad.
+- Tiempo no clasificado = tiempo activo no cubierto por segmentos.
+- Pausas no requieren clasificación.
+- El estado de clasificación se deriva; no es fuente de verdad persistida.
+- No resolver silenciosamente solapamientos con otras sesiones.
+- SessionStarted es el primer evento de una sesión.
+- captureMode no cambia después de SessionStarted.
+- Registro retrospectivo crea un bloque continuo y completamente clasificado
+  según el flujo actual de Android.
+- Fechas locales ambiguas o inexistentes por DST deben detectarse antes de
+  convertirlas a Date. No asumir que Calendar.date siempre representa la hora
+  seleccionada sin ambigüedad.
+
+8. EVENTOS DE TRACKING
+======================
+
+Cada objeto enviado a activity-events/batch contiene:
+
+    event_id, session_id, device_id, sequence_number, occurred_at, event_type
+
+Payload adicional por tipo:
+
+    SessionStarted:   capture_mode, teaching_context_id si existe
+    ActivityStarted:  segment_id, activity_definition_id
+    SessionPaused:    sin campos adicionales
+    SessionResumed:   segment_id, activity_definition_id si se cambió
+    SessionCompleted: sin campos adicionales
+    ActivityEdited:   segment_id, activity_definition_id, started_at, ended_at
+    ActivityDeleted:  segment_id
+    SessionEdited:    started_at, ended_at
+    SessionCancelled: reason si existe
+
+Los nombres son exactos y sensibles a mayúsculas. No convertir event_type a
+snake_case. Revisar Reference/requirements-android-source.txt para ejemplos y
+respuestas de batch.
+
+9. HEALTHKIT
+============
+
+9.1 Autorización
+
+Solicitar lectura contextual, nunca durante el arranque:
+
+    HKQuantityType(.heartRate)
+    HKQuantityType(.stepCount)
+
+HealthKit protege la privacidad: la app no puede determinar de forma fiable si
+el usuario negó lectura; una consulta puede devolver cero resultados. La UI no
+debe afirmar que no hay datos médicos cuando la causa podría ser autorización.
+
+9.2 Frecuencia cardiaca
+
+Health Connect entrega HeartRateRecord con varias muestras; HealthKit entrega
+normalmente HKQuantitySample individuales. Para el backend se puede enviar un
+UPSERT por HKQuantitySample con start_at/end_at y una muestra occurred_at. No
+agrupar valores salvo que el contrato backend se modifique explícitamente.
+
+9.3 Pasos y granularidad
+
+HKQuantitySample de stepCount incluye startDate, endDate y count. Ese intervalo
+es la mejor granularidad fuente disponible; no contiene el instante de cada
+paso. Conservar y enviar ambos límites. No convertir un total diario en eventos
+por minuto ni repartir pasos artificialmente.
+
+Para mostrar totales combinados al usuario puede utilizarse
+HKStatisticsQuery/HKStatisticsCollectionQuery con cumulativeSum. Para sincronizar
+registros originales al backend deben utilizarse HKSampleQuery y consultas
+ancladas, no estadísticas agregadas.
+
+9.4 Bloqueo contractual que debe resolverse antes de producción
+
+El endpoint actual está definido específicamente para Health Connect y usa:
+
+    health_connect_record_id
+    last_modified_at
+    client_record_id/client_record_version
+    data_origin como package name Android
+    recording_method y Device.TYPE_*
+    DELETE obtenido mediante ChangesToken
+
+HealthKit no ofrece equivalentes exactos para todos esos campos ni expone una
+fecha de última modificación. Sources/Health contiene un adaptador provisional
+que utiliza HKObject.uuid como health_connect_record_id y sourceRevision como
+origen. Esto conserva idempotencia práctica, pero el nombre del campo deja de
+ser correcto.
+
+Antes de publicar iOS, acordar con backend una de estas decisiones:
+
+A. Contrato neutral recomendado: source_record_id, source_platform
+   (HEALTH_CONNECT/HEALTH_KIT), source_bundle_id y payload específico por tipo.
+B. Endpoint HealthKit separado que traduzca internamente al modelo común.
+C. Aceptar explícitamente UUID de HealthKit dentro del campo legado
+   health_connect_record_id.
+
+No activar envíos HealthKit hasta resolver esta decisión. También debe definirse
+cómo representar eliminaciones: HKAnchoredObjectQuery entrega deletedObjects,
+pero la semántica y retención no equivalen exactamente a ChangesToken.
+
+9.5 Sincronización HealthKit
+
+- Mantener HKQueryAnchor independiente para heartRate y stepCount.
+- Archivar cada anchor como Data en almacenamiento local por teacherId/tipo.
+- Persistir UPSERT/DELETE antes de confirmar el anchor nuevo.
+- Usar HKAnchoredObjectQuery para incrementales.
+- HKObserverQuery puede despertar la app cuando HealthKit lo permita; no es una
+  frecuencia garantizada.
+- enableBackgroundDelivery requiere capability HealthKit y autorización.
+- Conservar start_at/end_at de steps en el payload.
+- No filtrar exclusivamente por Apple Watch: conservar sourceRevision y aplicar
+  una política explícita para evitar duplicados entre fuentes.
+
+10. RECURSOS VISUALES
+=====================
+
+AppIcon-1024.png es el arte original 1024×1024 y se referencia desde
+Assets.xcassets. Verificar visualmente en Xcode que no contiene transparencia:
+App Store rechaza iconos con canal alfa. Si existe alfa efectivo, exportar una
+versión aplanada sobre el fondo acordado; conservar icon_app.svg como fuente.
+
+TeachLogTheme.swift reproduce los colores Material actuales. En iOS utilizar
+SF Symbols para navegación y acciones; los VectorDrawable XML de Android no se
+copiaron porque no son recursos iOS válidos.
+
+11. ORDEN DE IMPLEMENTACIÓN
+===========================
+
+1. Configuración, Keychain y HTTPClient con refresh coordinado.
+2. Login, restauración de credenciales y onboarding.
+3. Modelos SwiftData, repositorios y outbox de tracking.
+4. Home y ciclo STARTED/PAUSED/COMPLETED/CANCELLED.
+5. Selector de actividades y contextos docentes.
+6. Historial, detalle, clasificación y editor temporal reutilizable.
+7. Registro retrospectivo y detección local/remota de solapamientos.
+8. Sugerencias y Perfil.
+9. Sincronización background de eventos.
+10. HealthKit después de ajustar el contrato backend.
+
+Cada fase debe incluir pruebas unitarias del dominio, pruebas de repositorios con
+almacenamiento temporal y pruebas UI de los estados críticos.
+
+12. VALIDACIÓN DE PARIDAD
+========================
+
+- Login y refresh rotatorio sin solicitudes duplicadas.
+- Onboarding asociado al usuario, no a la instalación.
+- Una sesión sobrevive al cierre forzado de la app.
+- Pausa/reanudación conserva timestamps y crea segmentos correctos.
+- Cronómetro reconstruido desde fechas tras relanzar.
+- Eventos sobreviven sin red y conservan UUID/secuencia al reintentar.
+- Historial remoto se almacena localmente y se reconstruye con pausas/eventos.
+- Editor rechaza huecos, solapamientos, periodos fuera de sesión y cruces con
+  pausas según las reglas actuales.
+- Registro retrospectivo detecta conflictos locales y remotos.
+- Logout conserva outboxes y evita mezclar teacherId.
+- StepCount conserva startDate, endDate y count.
+- Cambio de zona horaria y transición DST no altera instantes persistidos.
+- VoiceOver, Dynamic Type, modo oscuro y reducción de movimiento.
+
+13. DIFERENCIAS QUE NO DEBEN PORTARSE LITERALMENTE
+==================================================
+
+- Room -> SwiftData, no copiar entidades Kotlin.
+- DataStore -> Keychain para credenciales; UserDefaults solo para preferencias
+  no sensibles.
+- WorkManager -> BGTaskScheduler/Background Delivery con ejecución oportunista.
+- Health Connect -> HealthKit.
+- Retrofit/OkHttp -> URLSession.
+- Compose Navigation -> NavigationStack/TabView/sheets.
+- Material Icons/VectorDrawable -> SF Symbols o assets PDF/SVG convertidos.
+- Hosts 10.0.2.2 y direcciones LAN Android -> xcconfig por ambiente.
+
+14. PUNTOS QUE REQUIEREN CONFIRMACIÓN DEL BACKEND
+=================================================
+
+- Contrato neutral o separado para HealthKit.
+- Identificador definitivo del formulario de onboarding; Android lo obtiene de
+  configuración/repositorio y no debe fijarse nuevamente en una vista.
+- URLs HTTPS de producción para los cuatro servicios.
+- Política de duplicados de pasos entre iPhone, Apple Watch y apps de terceros.
+- Alcance de lectura histórica y retención de datos de salud.
+

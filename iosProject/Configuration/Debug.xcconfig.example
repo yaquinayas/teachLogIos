@@ -1,0 +1,5 @@
+AUTH_BASE_URL = http:/$()/127.0.0.1:8080/
+FORMS_BASE_URL = http:/$()/127.0.0.1:8081/
+TRACKING_BASE_URL = http:/$()/127.0.0.1:8082/
+WEARABLE_BASE_URL = http:/$()/127.0.0.1:8084/
+

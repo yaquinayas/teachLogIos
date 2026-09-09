@@ -1,0 +1,51 @@
+Estado actual del proyecto TeachLog
+Fecha de revisión: 2026-08-12
+
+Resumen
+
+El proyecto es una aplicación Android desarrollada con Kotlin y Jetpack Compose. El flujo recordado sí existe en el código: la aplicación permite iniciar sesión y, después de una autenticación exitosa, navega a una vista que carga, muestra y permite enviar un formulario dinámico.
+
+Flujo implementado
+
+1. Inicio y validación de sesión
+- MainActivity inicializa el almacenamiento del token, el cliente HTTP y las dependencias del inicio de sesión.
+- La ruta inicial es SPLASH.
+- SplashViewModel consulta el token persistido en DataStore.
+- Si existe un token, la aplicación navega directamente a HOME.
+- Si no existe un token, navega a LOGIN.
+
+2. Inicio de sesión
+- LoginScreen muestra campos de correo y contraseña y un botón de inicio de sesión.
+- LoginViewModel ejecuta LoginUseCase.
+- AuthRepositoryImpl llama al endpoint POST auth/api/login.
+- Si la respuesta es exitosa, el token recibido se guarda en DataStore.
+- El estado Success provoca la navegación a HOME.
+
+3. Formulario posterior al inicio de sesión
+- Aunque la ruta se denomina HOME, actualmente renderiza FormScreen directamente; HomeScreen existe, pero no está conectado al grafo de navegación.
+- FormViewModel carga el formulario al crearse mediante GetTodayFormUseCase.
+- FormScreen construye campos dinámicos a partir de structure.components.
+- Actualmente admite componentes de tipo textfield y select.
+- Las respuestas se almacenan en memoria y el botón Enviar llama a SubmitResponseUseCase.
+- La interfaz contempla estados de carga, envío, éxito y error.
+
+Estado de la integración HTTP
+
+- El servicio de autenticación usa http://10.0.2.2:8080.
+- El servicio de formularios usa http://10.0.2.2:8081.
+- El interceptor agrega el token como Authorization: Bearer <token> cuando está disponible.
+- La consulta y el envío del formulario usan rutas con UUID fijos en FormsApi.
+- La ruta de envío contiene responses1 y utiliza identificadores fijos distintos de los datos recibidos por FormScreen. El cuerpo sí envía form_id y version del formulario cargado, pero la URL no se construye con ellos.
+- Por lo anterior, el flujo está conectado en el cliente, pero no se validó una operación real de login, carga o envío contra el backend. Para ejecutarlo en emulador, ambos servicios deben estar disponibles en los puertos configurados y aceptar exactamente esos contratos y rutas.
+
+Validación realizada
+
+- Se omitió requirements.txt durante el análisis, según lo solicitado.
+- Se ejecutaron las tareas Gradle testDebugUnitTest y assembleDebug.
+- Resultado: BUILD SUCCESSFUL.
+- El proyecto compila, las pruebas unitarias existentes pasan y se genera el APK de depuración.
+- Las pruebas actuales son las pruebas de ejemplo del proyecto; no cubren autenticación, navegación, carga del formulario ni envío de respuestas.
+
+Conclusión
+
+Sí existe el inicio de sesión y, después de iniciarlo correctamente, se muestra una vista de formulario con capacidad de envío. El proyecto está compilable. No puede afirmarse que el flujo funcione de extremo a extremo contra el backend únicamente con esta revisión, porque los servicios no fueron ejecutados y las rutas de formularios están fijadas a identificadores concretos.
