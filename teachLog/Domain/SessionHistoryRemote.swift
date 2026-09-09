@@ -1,9 +1,25 @@
 import Foundation
 
-enum SessionHistoryError: Error { case invalidPagination }
+enum SessionHistoryError: Error { case invalidPagination, invalidDateRange }
+
+struct SessionHistoryFilter: Sendable {
+    var state: SessionState?
+    var academicPeriodID: UUID?
+    var courseID: UUID?
+    var groupID: UUID?
+    var teachingContextID: UUID?
+    var startedFrom: Date?
+    var startedTo: Date?
+}
 
 protocol SessionHistoryRemote: Sendable {
-    func page(limit: Int, offset: Int) async throws -> [ActivitySession]
+    func page(limit: Int, offset: Int, filter: SessionHistoryFilter) async throws -> [ActivitySession]
+}
+
+extension SessionHistoryRemote {
+    func page(limit: Int, offset: Int) async throws -> [ActivitySession] {
+        try await page(limit: limit, offset: offset, filter: .init())
+    }
 }
 
 protocol HistoryPageLoader: Sendable {

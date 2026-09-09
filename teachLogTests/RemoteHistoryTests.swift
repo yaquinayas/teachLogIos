@@ -63,6 +63,7 @@ struct RemoteHistoryTests {
         let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         #expect(query.first { $0.name == "offset" }?.value == "40")
         #expect(query.first { $0.name == "limit" }?.value == "20")
+        #expect(query.count == 2)
         #expect(requests.count == 2)
         let sessions = try await repository.recentSessions(teacherID: teacher, limit: 20)
         #expect(sessions.count == 1)
@@ -81,6 +82,42 @@ struct RemoteHistoryTests {
         let transport = HistoryTransport()
         await #expect(throws: SessionHistoryError.invalidPagination) { try await remote(transport).page(limit: 101, offset: 0) }
         await #expect(throws: SessionHistoryError.invalidPagination) { try await remote(transport).page(limit: 20, offset: -1) }
+        #expect(await transport.requests.isEmpty)
+    }
+
+    @Test(arguments: [SessionState.started, .paused, .completed, .cancelled])
+    func combinesFiltersAndEncodesUTCDates(_ state: SessionState) async throws {
+        let transport = HistoryTransport()
+        let period = UUID(), course = UUID(), group = UUID(), context = UUID()
+        let from = Date(timeIntervalSince1970: 1_789_000_000), to = from.addingTimeInterval(3600)
+        let filter = SessionHistoryFilter(state: state, academicPeriodID: period, courseID: course,
+            groupID: group, teachingContextID: context, startedFrom: from, startedTo: to)
+        _ = try await remote(transport).page(limit: 20, offset: 40, filter: filter)
+        let request = try #require(await transport.requests.first)
+        let url = try #require(request.url)
+        let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        let query = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+        #expect(query.count == 9)
+        #expect(query["state"] == state.rawValue.lowercased().capitalized)
+        #expect(query["academic_period_id"] == period.uuidString.lowercased())
+        #expect(query["course_id"] == course.uuidString.lowercased())
+        #expect(query["group_id"] == group.uuidString.lowercased())
+        #expect(query["teaching_context_id"] == context.uuidString.lowercased())
+        for (key, expected) in [("started_from", from), ("started_to", to)] {
+            let value = try #require(query[key])
+            #expect(value.hasSuffix("Z"))
+            #expect(try BackendJSON.decoder().decode(Date.self, from: JSONEncoder().encode(value)) == expected)
+        }
+    }
+
+    @Test func invalidDateRangesDoNotSendRequests() async throws {
+        let transport = HistoryTransport()
+        for filter in [SessionHistoryFilter(startedFrom: Date(timeIntervalSince1970: 2), startedTo: Date(timeIntervalSince1970: 1)),
+                       SessionHistoryFilter(startedFrom: Date(timeIntervalSince1970: .infinity))] {
+            await #expect(throws: SessionHistoryError.invalidDateRange) {
+                try await remote(transport).page(limit: 20, offset: 0, filter: filter)
+            }
+        }
         #expect(await transport.requests.isEmpty)
     }
 

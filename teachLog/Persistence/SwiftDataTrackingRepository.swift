@@ -98,7 +98,10 @@ actor SwiftDataTrackingRepository: TrackingRepository {
             let record: SessionRecord
             if let existing = try modelContext.fetch(FetchDescriptor<SessionRecord>(predicate: #Predicate { $0.id == sessionID })).first {
                 guard existing.teacherId == teacherID else { throw TrackingError.invalidStoredData }
-                if let version = existing.version, let remote = session.version, remote < version { return }
+                if let version = existing.version {
+                    guard let remote = session.version else { throw TrackingError.invalidStoredData }
+                    if remote < version { return }
+                }
                 guard existing.captureMode == session.captureMode.rawValue,
                       existing.teachingContextId == session.teachingContextId else { throw TrackingError.invalidStoredData }
                 record = existing

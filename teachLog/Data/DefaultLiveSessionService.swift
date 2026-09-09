@@ -53,6 +53,10 @@ actor DefaultLiveSessionService: LiveSessionService {
                     throw LiveSessionError.remoteConflict
                 }
                 try await tracking.importRemote(remoteSession, teacherID: teacherID)
+            } else if let local, local.version != nil {
+                let latest = try await remote.detail(id: local.id)
+                try await verifyOwner()
+                try await tracking.importRemote(latest, teacherID: teacherID)
             }
             remoteConflict = false; verificationPending = false
         } catch {

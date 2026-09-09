@@ -3,6 +3,26 @@ import Testing
 @testable import teachLog
 
 struct RemoteSessionPersistenceTests {
+    @Test func olderOrMissingVersionCannotReplaceImportedSession() async throws {
+        let url = try databaseURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
+        let original = session()
+        try await repository.importRemote(original, teacherID: teacher)
+        func changed(version: Int64?) -> ActivitySession {
+            .init(id: original.id, captureMode: original.captureMode, state: .started,
+                  startedAt: original.startedAt, endedAt: nil, segments: [], pauses: [],
+                  version: version, teachingContextId: original.teachingContextId, teachingContext: nil)
+        }
+        try await repository.importRemote(changed(version: 1), teacherID: teacher)
+        #expect(try await repository.session(id: original.id, teacherID: teacher) == original)
+        await #expect(throws: TrackingError.invalidStoredData) {
+            try await repository.importRemote(changed(version: nil), teacherID: teacher)
+        }
+        #expect(try await repository.session(id: original.id, teacherID: teacher) == original)
+        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100).isEmpty)
+    }
+
     private let teacher = UUID()
     private let start = Date(timeIntervalSince1970: 1_789_000_000)
 

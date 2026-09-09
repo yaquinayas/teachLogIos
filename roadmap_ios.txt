@@ -1095,3 +1095,42 @@ CONTINUACIÓN — 2026-09-09 — HISTORIAL REMOTO PAGINADO S06
 [ ] S06: filtros técnicos y conciliación completa de versiones/eventos locales.
    La protección actual conserva toda sesión con eventos locales, incluso ACK;
    no se considera resuelta la actualización remota de esas sesiones.
+
+CONTINUACIÓN — 2026-09-09 — FILTROS TÉCNICOS S06
+✅ teachLog/Domain/SessionHistoryRemote.swift: filtros tipados de estado, periodo,
+   curso, grupo, contexto y límites temporales; conserva consulta sin filtros.
+✅ teachLog/Data/RemoteSessionRepository.swift: parámetros del contrato combinados
+   en una consulta, estados CamelCase y fechas RFC 3339 UTC. Rechaza fechas no
+   finitas y rangos invertidos antes de acceder a red; omite valores ausentes.
+✅ teachLog/Data/DefaultHistoryPageLoader.swift: filtros inmutables por cargador,
+   usados en todas sus páginas. La interfaz actual sigue mostrando historial
+   general; no se añadieron controles de filtrado ni filtrado de la caché local.
+✅ teachLogTests/RemoteHistoryTests.swift: cuatro estados, parámetros combinados,
+   fechas UTC, omisión de filtros y rechazo de rangos inválidos sin solicitudes.
+✅ xcodebuild test: 59 pruebas unitarias en 14 suites pasan; git diff --check sin
+   errores. Log: /private/tmp/teachlog-history-filters.log. Sin cambios visuales;
+   no se repitieron UI ni Release ni consultas reales para estos filtros.
+[ ] S06 sigue pendiente de conciliación completa de versiones/eventos locales.
+
+ITERACIÓN PEQUEÑA — 2026-09-09 — PROTECCIÓN DE VERSIONES S06
+✅ teachLog/Persistence/SwiftDataTrackingRepository.swift: rechaza una respuesta
+   sin versión si la sesión importada ya tiene versión. Mantiene protección
+   frente a versiones anteriores y evita perder el control de versión local.
+✅ teachLogTests/RemoteSessionPersistenceTests.swift: prueba que versiones
+   anteriores o ausentes conservan la sesión y no generan eventos.
+✅ Compilación y 4 pruebas de importación pasan; git diff --check sin errores.
+   Log: /private/tmp/teachlog-version-tests.log. No se ejecutó la suite completa,
+   UI ni Release en esta iteración acotada. Conciliación completa sigue pendiente.
+
+ITERACIÓN PEQUEÑA — 2026-09-09 — FINALIZACIÓN REMOTA S06
+✅ teachLog/Data/DefaultLiveSessionService.swift: si active devuelve null y existe
+   una sesión local importada con versión, consulta su detalle y aplica la política
+   de importación. Permite reflejar una finalización remota sin entrar a Historial.
+   Sesiones locales sin versión no generan esta consulta adicional.
+✅ teachLogTests/LiveSessionSynchronizationTests.swift: finalización remota actualiza
+   sesión importada sin eventos locales; una pausa local pendiente se conserva.
+   En ambos casos la outbox permanece intacta.
+✅ Compilación y 7 pruebas de conciliación/persistencia pasan. Log:
+   /private/tmp/teachlog-reconcile-tests.log. git diff --check sin errores.
+   No se repitieron suite completa, UI ni Release. Sigue pendiente conciliar
+   sesiones con eventos locales confirmados y resolver conflictos explícitos.

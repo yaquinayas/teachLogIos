@@ -28,6 +28,40 @@ private struct LiveSyncRemote: RemoteSessions {
 }
 
 struct LiveSessionSynchronizationTests {
+    @Test(arguments: [false, true])
+    func remoteCompletionUpdatesImportedSessionButPreservesLocalEdits(_ edited: Bool) async throws {
+        struct Remote: RemoteSessions {
+            let completed: ActivitySession
+            func active() async throws -> ActivitySession? { nil }
+            func detail(id: UUID) async throws -> ActivitySession { completed }
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("live-reconcile-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store"))
+        let repository = SwiftDataTrackingRepository(modelContainer: container)
+        let base = URL(string: "https://example.com")!
+        let auth = DefaultAuthenticationRepository(store: LiveSyncCredentials(), transport: LiveSyncTransport(), authBaseURL: base)
+        let teacher = try await auth.teacherID(), id = UUID(), context = UUID()
+        let start = Date(timeIntervalSince1970: 1_789_000_000)
+        let original = ActivitySession(id: id, captureMode: .live, state: .started, startedAt: start,
+            endedAt: nil, segments: [], pauses: [], version: 2, teachingContextId: context, teachingContext: nil)
+        try await repository.importRemote(original, teacherID: teacher)
+        if edited { _ = try await repository.apply(.sessionPaused, sessionID: id, teacherID: teacher, at: start.addingTimeInterval(30)) }
+        let completed = ActivitySession(id: id, captureMode: .live, state: .completed, startedAt: start,
+            endedAt: start.addingTimeInterval(60), segments: [], pauses: [], version: 3, teachingContextId: context, teachingContext: nil)
+        let before = try await repository.pendingEvents(teacherID: teacher, limit: 100)
+        let service = DefaultLiveSessionService(teacherID: teacher, authentication: auth, tracking: repository,
+            cache: SwiftDataCatalogCache(modelContainer: container), remote: Remote(completed: completed),
+            sync: TrackingSyncService(repository: repository, authentication: auth, baseURL: base))
+        try await service.refreshRemote()
+        let result = try await repository.session(id: id, teacherID: teacher)
+        #expect(result.state == (edited ? .paused : .completed))
+        #expect(result.version == (edited ? 2 : 3))
+        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100) == before)
+        if !edited { #expect(try await repository.activeSession(teacherID: teacher) == nil) }
+    }
+
     @Test func startWithoutCachedContextCreatesNeitherSessionNorEvents() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("live-empty-cache-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

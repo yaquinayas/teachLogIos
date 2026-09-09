@@ -13,11 +13,31 @@ actor DefaultRemoteSessionRepository: RemoteSessions, SessionHistoryRemote {
         guard let identity = try BackendJSON.decoder().decode(Identity?.self, from: data) else { return nil }
         return try await detail(id: identity.id)
     }
-    func page(limit: Int, offset: Int) async throws -> [ActivitySession] {
+    func page(limit: Int, offset: Int, filter: SessionHistoryFilter) async throws -> [ActivitySession] {
         guard (1...100).contains(limit), offset >= 0 else { throw SessionHistoryError.invalidPagination }
+        guard [filter.startedFrom, filter.startedTo].compactMap({ $0 }).allSatisfy({ $0.timeIntervalSince1970.isFinite }) else {
+            throw SessionHistoryError.invalidDateRange
+        }
+        if let from = filter.startedFrom, let to = filter.startedTo, from > to { throw SessionHistoryError.invalidDateRange }
         struct Identity: Decodable { let id: UUID }
         var components = URLComponents(url: baseURL.appendingPathComponent("activity-sessions"), resolvingAgainstBaseURL: false)!
-        components.queryItems = [.init(name: "limit", value: String(limit)), .init(name: "offset", value: String(offset))]
+        var query: [URLQueryItem] = [.init(name: "limit", value: String(limit)), .init(name: "offset", value: String(offset))]
+        if let state = filter.state {
+            let value: String
+            switch state { case .started: value = "Started"; case .paused: value = "Paused"; case .completed: value = "Completed"; case .cancelled: value = "Cancelled" }
+            query.append(.init(name: "state", value: value))
+        }
+        for (name, id) in [("academic_period_id", filter.academicPeriodID), ("course_id", filter.courseID),
+                           ("group_id", filter.groupID), ("teaching_context_id", filter.teachingContextID)] {
+            if let id { query.append(.init(name: name, value: id.uuidString.lowercased())) }
+        }
+        for (name, date) in [("started_from", filter.startedFrom), ("started_to", filter.startedTo)] {
+            if let date {
+                let value = try JSONDecoder().decode(String.self, from: BackendJSON.encoder().encode(date))
+                query.append(.init(name: name, value: value))
+            }
+        }
+        components.queryItems = query
         guard let url = components.url else { throw HTTPError.invalidResponse }
         var request = URLRequest(url: url); request.timeoutInterval = 10
         let response = try await authentication.sendAuthorized(request, teacherID: teacherID)
