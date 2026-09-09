@@ -1051,5 +1051,18 @@ CONTINUACIÓN — 2026-09-09 — HISTORIAL LOCAL S06
    52 pruebas unitarias y 1 UI pasan; captura del detalle revisada en modo claro.
    Evidencia: /private/tmp/teachlog-history.log, teachlog-release.log y
    teachlog-history-captures/. git diff --check sin errores.
-[ ] Resolver nombres de segmentos sin snapshot desde el catálogo cacheado;
-   actualmente se muestra Actividad sin nombre disponible cuando falta ese dato.
+✅ Nombres de segmentos sin snapshot resueltos desde catálogo cacheado del mismo
+   usuario/contexto. Sin coincidencia se conserva Actividad sin nombre disponible.
+
+CONTINUACIÓN — 2026-09-09 — NOMBRES CACHEADOS EN HISTORIAL S06
+✅ teachLog/Presentation/History/HistoryViewModel.swift y HistoryView.swift:
+   nombres por segmento, dando prioridad al snapshot histórico y consultando
+   caché solo cuando falta. Respaldo visible si no hay dato; limpieza al desactivar.
+✅ teachLog/App/teachLogApp.swift: inyección del CatalogCache existente.
+✅ teachLogTests/HistoryViewModelTests.swift: aislamiento por docente/contexto,
+   prioridad histórica, conservación de sesión/outbox y limpieza de nombres.
+✅ teachLogUITests/LiveSessionCycleUITests.swift: detalle sin nombres ausentes
+   cuando el catálogo contiene las actividades usadas.
+✅ xcodebuild: 53 pruebas unitarias y 1 UI pasan; git diff --check sin errores.
+   Log: /private/tmp/teachlog-history.log. No se repitió Release en esta entrega.
+[ ] S06 sigue abierto por consulta remota paginada y conciliación.

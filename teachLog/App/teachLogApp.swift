@@ -40,7 +40,7 @@ struct teachLogApp: App {
                 let live = DefaultLiveSessionService(teacherID: teacherID, authentication: authentication, tracking: tracking, cache: cache, remote: remote, sync: sync)
                 return HomeViewModel(service: live, contexts: contexts, catalog: catalog, cache: cache, teacherID: teacherID)
             }, makeHistory: {
-                HistoryViewModel(repository: tracking, teacherID: try await authentication.teacherID())
+                HistoryViewModel(repository: tracking, teacherID: try await authentication.teacherID(), cache: cache)
             }))
         } catch {
             _model = State(initialValue: nil)

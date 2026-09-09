@@ -19,11 +19,13 @@ struct HistoryView: View {
                 Section(day.formatted(date: .abbreviated, time: .omitted)) {
                     ForEach(grouped[day] ?? []) { session in
                         NavigationLink {
-                            SessionHistoryDetailView(session: session, syncState: model.syncStates[session.id])
+                            SessionHistoryDetailView(session: session, syncState: model.syncStates[session.id], activityNames: model.activityNames)
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(session.startedAt.formatted(date: .omitted, time: .shortened))
-                                Text(session.segments.isEmpty ? "Sin clasificar" : session.segments.last?.activity.name ?? "Actividad sin nombre disponible")
+                                if let segment = session.segments.last {
+                                    Text(model.activityNames[segment.id] ?? "Actividad sin nombre disponible")
+                                } else { Text("Sin clasificar") }
                                 Text(historyState(session.state)).font(.subheadline)
                                 Text(historyClassification(session.classification(at: Date()))).font(.caption)
                                 Text(historyDuration(session.activeDuration(at: Date())))
@@ -46,6 +48,7 @@ struct HistoryView: View {
 private struct SessionHistoryDetailView: View {
     let session: ActivitySession
     let syncState: SyncState?
+    let activityNames: [UUID: String]
     var body: some View {
         List {
             Section("Sesión") {
@@ -63,7 +66,7 @@ private struct SessionHistoryDetailView: View {
                 if session.segments.isEmpty { Text("Sin clasificar") }
                 ForEach(session.segments) { segment in
                     VStack(alignment: .leading) {
-                        Text(segment.activity.name ?? "Actividad sin nombre disponible")
+                        Text(activityNames[segment.id] ?? "Actividad sin nombre disponible")
                         Text(segment.startedAt.formatted())
                         if let end = segment.endedAt { Text(end.formatted()) }
                         else { Text("En curso") }

@@ -120,6 +120,7 @@ final class LiveSessionCycleUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Finalizada"].exists)
+        XCTAssertFalse(app.staticTexts["Actividad sin nombre disponible"].exists)
         let detail = XCTAttachment(screenshot: app.screenshot())
         detail.name = "Local history detail"
         detail.lifetime = .keepAlways
