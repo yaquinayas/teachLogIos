@@ -6,7 +6,6 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var selection: HomeViewModel.Selection = .start
     @State private var picker: ActivityPickerModel?
-    @State private var showingPicker = false
     @State private var confirmCompletion = false
 
     var body: some View {
@@ -22,7 +21,9 @@ struct HomeView: View {
                         Text(duration(session.activeDuration(at: timeline.date)))
                             .font(.system(.largeTitle, design: .monospaced).bold())
                             .minimumScaleFactor(0.6).lineLimit(1)
-                            .accessibilityLabel("Tiempo registrado").accessibilityIdentifier("home.timer")
+                            .accessibilityLabel("Tiempo registrado")
+                            .accessibilityValue(duration(session.activeDuration(at: timeline.date)))
+                            .accessibilityIdentifier("home.timer")
                     }
                     Text("Inicio: \(session.startedAt.formatted(date: .abbreviated, time: .shortened))")
                     Text(activityName(session)).accessibilityIdentifier("home.currentActivity")
@@ -91,12 +92,12 @@ struct HomeView: View {
             Button("Cancelar", role: .cancel) {}
             Button("Finalizar sesión") { Task { await model.complete() } }.accessibilityIdentifier("home.confirmComplete")
         } message: { Text("El tiempo registrado quedará guardado.") }
-        .sheet(isPresented: $showingPicker) {
-            if let picker { ActivityPickerView(model: picker) { await model.select($0, for: selection) } }
+        .sheet(item: $picker) { picker in
+            ActivityPickerView(model: picker) { await model.select($0, for: selection) }
         }
     }
     private func open(_ selection: HomeViewModel.Selection) {
-        self.selection = selection; picker = model.picker(for: selection); showingPicker = true
+        self.selection = selection; picker = model.picker(for: selection)
     }
     private func activityName(_ session: ActivitySession) -> String {
         guard let activity = session.segments.last?.activity else { return "Sin clasificar" }

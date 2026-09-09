@@ -671,9 +671,9 @@ S01 EN CURSO — Estructura y configuración.
 S02 EN CURSO — Keychain y HTTPClient.
 S03 EN CURSO — Login y onboarding.
 S04 EN CURSO — Persistencia y eventos; base transaccional y emisor probados.
-S05 EN CURSO — Restauración autenticada y relanzamiento probados; ciclo UI
-completo con sesión nueva y accesibilidad pendientes.
-S06 PENDIENTE — Historial y detalle.
+S05 EN CURSO — Restauración autenticada y ciclo UI offline probados;
+accesibilidad y escenarios adicionales pendientes.
+S06 EN CURSO — Historial local y detalle de lectura; consulta remota pendiente.
 S07 PENDIENTE — Editor y corrección; cierre de rango depende de S08.
 S08 PENDIENTE — Retrospectivo, conflictos y recuperación.
 S09 PENDIENTE — Sugerencias y Perfil.
@@ -949,3 +949,107 @@ CONTINUACIÓN — 2026-09-09 — RESTAURACIÓN AUTENTICADA S05
 [ ] S05 no se cierra: falta probar inicio/cambio/reanudación/finalización desde UI
    con sesión nueva, estados offline, modo oscuro, Dynamic Type y VoiceOver.
    La conciliación completa de historiales locales/remotos sigue en S06.
+
+CONTINUACIÓN — 2026-09-09 — CICLO UI AISLADO Y RECUPERACIÓN S05
+✅ teachLog/Presentation/Home/HomeView.swift y
+   teachLog/Presentation/Activities/ActivityPickerModel.swift: corregida hoja vacía
+   al iniciar. sheet(item:) presenta el selector a partir de su identidad y evita
+   separar la disponibilidad del modelo de la bandera de presentación.
+✅ teachLog/Data/DefaultLiveSessionService.swift: invoca el coordinador antes de
+   inspeccionar pendientes, recuperando intentos interrumpidos incluso cuando
+   todos los eventos quedaron en estado syncing al cerrar la app.
+✅ teachLogTests/LiveSessionSynchronizationTests.swift: regresión para cola
+   exclusivamente syncing; verifica envío de UUID originales, ACK y conservación
+   de la sesión. 47 pruebas unitarias en 11 suites pasan.
+✅ teachLog/App/teachLogApp.swift y LiveSessionUITestEnvironment.swift: escenario
+   Debug optativo con identificador UUID de ejecución, credenciales ficticias,
+   transporte controlado y SwiftData en directorio separado. Usa las capas reales
+   de la app; no envía solicitudes al backend ni accede al Keychain del usuario.
+   El entorno de pruebas está excluido de Release; compilación Release pasa.
+✅ teachLogUITests/LiveSessionCycleUITests.swift: pasa inicio con actividad,
+   pausa, cierre/relanzamiento offline con tiempo pausado intacto, reanudación,
+   cambio desde catálogo cacheado, nueva pausa, cancelar alerta y confirmar
+   finalización. Verifica mensaje de éxito, desaparición del cronómetro, estado
+   pendiente y ACK al relanzar con transporte disponible. No usa backend real.
+✅ Captura de finalización offline revisada en modo claro; muestra confirmación,
+   sesión reciente y estado pendiente sin abrir resumen ni editor automático.
+   Artefactos: /private/tmp/teachlog-cycle-success/. Logs: teachlog-cycle.log
+   (47 pruebas unitarias pasan), teachlog-cycle-ui.log (1 UI pasa),
+   teachlog-release.log (Release pasa), todos en /private/tmp/.
+✅ git diff --check sin errores. Release no contiene símbolos del entorno UI.
+[ ] S05 sigue abierto: validación manual con VoiceOver y cobertura visual
+   adicional de pantallas/estados no incluidos en las pruebas siguientes.
+   La prueba con transporte controlado no sustituye validación
+   de escritura del ciclo completo contra backend real.
+
+CONTINUACIÓN — 2026-09-09 — ERRORES DE PRESENTACIÓN S05
+✅ teachLogTests/HomeViewModelTests.swift: fallo de guardado conserva sesión,
+   no anuncia finalización ni inicia sincronización; 401 limpia Home y notifica
+   pérdida de autenticación; fallo de red conserva finalización guardada y estado
+   pendiente. Validación mediante servicio controlado y ViewModel real.
+✅ xcodebuild test: 50 pruebas unitarias en 12 suites pasan. Log:
+   /private/tmp/teachlog-home-tests.log. git diff --check sin errores.
+   Solo se añadieron pruebas y documentación; no se repitieron UI ni Release.
+
+CONTINUACIÓN — 2026-09-09 — REANUDACIÓN Y AUSENCIA DE CACHÉ S05
+✅ teachLogUITests/LiveSessionCycleUITests.swift: ampliado y probado el flujo
+   Cambiar actividad y continuar estando pausado y offline. Verifica actividad
+   elegida, estado activo y posterior pausa/finalización/sincronización.
+✅ teachLogTests/LiveSessionSynchronizationTests.swift: iniciar sin contexto
+   cacheado devuelve invalidSelection sin crear sesión, eventos ni enviar batches.
+✅ xcodebuild test: 51 pruebas unitarias y 1 UI pasan en iPhone 17/iOS 26.5.
+   Log: /private/tmp/teachlog-s05-resume.log. git diff --check sin errores.
+   Solo pruebas y documentación modificadas; no se repitió Release.
+
+CONTINUACIÓN — 2026-09-09 — TEXTO AMPLIADO Y MODO OSCURO S05
+✅ teachLog/Presentation/Activities/ActivityPickerView.swift: descripción completa
+   del contexto seleccionado en texto multilínea, evitando depender del valor
+   truncado del Picker con fuentes grandes.
+✅ teachLogUITests/LiveSessionCycleUITests.swift: nueva prueba de inicio, selector,
+   pausa y acceso a Finalizar con tamaño Accessibility XXXL. Desplaza controles
+   fuera de barras superpuestas antes de pulsarlos. Comprueba contexto completo.
+✅ Prueba UI pasa en iPhone 17/iOS 26.5 con apariencia dark del simulador.
+   Capturas revisadas: selector y sesión pausada con texto ampliado. Evidencia
+   en /private/tmp/teachlog-dark-captures/; log /private/tmp/teachlog-accessibility.log.
+   La apariencia original light fue restaurada. Para repetir el escenario dark,
+   configurar simctl ui <UDID> appearance dark antes de ejecutar la prueba.
+✅ git diff --check sin errores. No se repitieron pruebas unitarias ni Release
+   por este cambio limitado a presentación. No equivale a una auditoría completa
+   de contraste ni a navegación manual con VoiceOver.
+
+CONTINUACIÓN — 2026-09-09 — VALOR ACCESIBLE DEL CRONÓMETRO S05
+✅ teachLog/Presentation/Home/HomeView.swift: expone duración como valor de
+   accesibilidad, conservando Tiempo registrado como etiqueta. Antes la etiqueta
+   sustituía el texto visible sin proporcionar un valor temporal independiente.
+✅ teachLogUITests/LiveSessionCycleUITests.swift: compara el valor HH:mm:ss
+   pausado antes/después del relanzamiento offline; exige valor numérico no vacío
+   ni cero. La comparación anterior usaba la etiqueta fija y no verificaba tiempo.
+✅ xcodebuild: compilación y ciclo UI completo pasan con la nueva comprobación.
+   Log: /private/tmp/teachlog-timer-accessibility.log. git diff --check sin errores.
+   No se repitieron unitarias ni Release. Sigue pendiente escuchar la lectura y
+   comprobar navegación manual con VoiceOver; la prueba verifica el valor expuesto.
+
+CONTINUACIÓN — 2026-09-09 — HISTORIAL LOCAL S06
+✅ teachLog/Presentation/History/HistoryViewModel.swift: carga local incremental
+   de 20 sesiones, estados de sincronización y manejo de errores. Consulta por
+   docente, conserva datos si falla la lectura y descarta resultados al desactivar.
+✅ teachLog/Presentation/History/HistoryView.swift: listado agrupado por fecha,
+   duración excluyendo pausas, estado, clasificación y sincronización; detalle de
+   lectura con actividades, pausas y contexto cuando existe snapshot completo.
+   Declara explícitamente que muestra sesiones guardadas en este dispositivo.
+✅ teachLog/ContentView.swift, App/teachLogApp.swift y
+   Presentation/Authentication/AppSessionModel.swift: composición de Historial
+   por usuario y limpieza al cerrar sesión o invalidarse la autenticación de Home.
+✅ teachLogTests/HistoryViewModelTests.swift: 21 sesiones, carga incremental,
+   ausencia de duplicados, separación de docentes, refresco y desactivación.
+   xcodebuild: 52 pruebas unitarias en 13 suites pasan; Release compila.
+[ ] S06 parcial: GET paginado remoto, conciliación completa y editor S07 pendientes.
+   Los nombres ausentes se indican expresamente; no se inventan etiquetas ni
+   fechas/contextos históricos. La carga incremental actual es exclusivamente local.
+✅ teachLogUITests/LiveSessionCycleUITests.swift: tras completar/sincronizar una
+   sesión, abre Historial y Detalle de sesión y verifica estado Finalizada.
+   52 pruebas unitarias y 1 UI pasan; captura del detalle revisada en modo claro.
+   Evidencia: /private/tmp/teachlog-history.log, teachlog-release.log y
+   teachlog-history-captures/. git diff --check sin errores.
+[ ] Resolver nombres de segmentos sin snapshot desde el catálogo cacheado;
+   actualmente se muestra Actividad sin nombre disponible cuando falta ese dato.

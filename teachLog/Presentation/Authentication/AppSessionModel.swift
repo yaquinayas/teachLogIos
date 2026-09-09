@@ -9,17 +9,21 @@ final class AppSessionModel {
     private(set) var form: OnboardingForm?
     private(set) var responseSubmitted = false
     private(set) var home: HomeViewModel?
+    private(set) var history: HistoryViewModel?
     var errorMessage: String?
     private let authentication: any AuthenticationRepository
     private let onboarding: any OnboardingRepository
     private var submissionID = UUID()
     private let makeHome: (@MainActor () async throws -> HomeViewModel)?
+    private let makeHistory: (@MainActor () async throws -> HistoryViewModel)?
 
     init(authentication: any AuthenticationRepository, onboarding: any OnboardingRepository,
-         makeHome: (@MainActor () async throws -> HomeViewModel)? = nil) {
+         makeHome: (@MainActor () async throws -> HomeViewModel)? = nil,
+         makeHistory: (@MainActor () async throws -> HistoryViewModel)? = nil) {
         self.authentication = authentication
         self.onboarding = onboarding
         self.makeHome = makeHome
+        self.makeHistory = makeHistory
     }
 
     func restore() async {
@@ -68,6 +72,7 @@ final class AppSessionModel {
         do {
             try await authentication.logout()
             home?.deactivate(); home = nil
+            history?.deactivate(); history = nil
             resetForm()
             errorMessage = nil
             route = .login
@@ -96,10 +101,13 @@ final class AppSessionModel {
             let value = try await makeHome()
             value.onAuthenticationLost = { [weak self] in
                 self?.home?.deactivate(); self?.home = nil
+                self?.history?.deactivate(); self?.history = nil
                 self?.resetForm(); self?.route = .login
             }
             home = value
         }
+        history?.deactivate()
+        history = try await makeHistory?()
         route = .main
     }
 

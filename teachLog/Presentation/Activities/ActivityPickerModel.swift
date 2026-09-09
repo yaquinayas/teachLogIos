@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-@MainActor @Observable final class ActivityPickerModel {
+@MainActor @Observable final class ActivityPickerModel: Identifiable {
+    let id = UUID()
     var contextID: UUID?
     var search = ""
     private(set) var items: [ActivityDefinition] = []

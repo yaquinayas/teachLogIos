@@ -18,8 +18,8 @@ struct ContentView: View {
             }
             .tabItem { Label("Inicio", systemImage: "house") }
             NavigationStack {
-                ContentUnavailableView("Historial no disponible", systemImage: "calendar")
-                    .navigationTitle("Historial")
+                if let history = model.history { HistoryView(model: history) }
+                else { ProgressView("Cargando historial") }
             }
             .tabItem { Label("Historial", systemImage: "calendar") }
             NavigationStack {

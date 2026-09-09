@@ -14,10 +14,19 @@ struct teachLogApp: App {
     init() {
         do {
             let configuration = try APIConfiguration()
-            let container = try TeachLogPersistence.makeContainer()
+            var storeURL: URL?
+            var credentialStore: any CredentialStore = KeychainCredentialStore(service: Bundle.main.bundleIdentifier ?? "com.unicauca.teachLog")
+            var transport: any HTTPTransport = HTTPClient()
+            #if DEBUG
+            if let environment = try LiveSessionUITestEnvironment.current() {
+                storeURL = environment.storeURL
+                credentialStore = environment.credentials
+                transport = environment.transport
+            }
+            #endif
+            let container = try TeachLogPersistence.makeContainer(url: storeURL)
             let authentication = DefaultAuthenticationRepository(
-                store: KeychainCredentialStore(service: Bundle.main.bundleIdentifier ?? "com.unicauca.teachLog"),
-                transport: HTTPClient(), authBaseURL: configuration.authBaseURL)
+                store: credentialStore, transport: transport, authBaseURL: configuration.authBaseURL)
             let onboarding = DefaultOnboardingRepository(authentication: authentication, configuration: configuration,
                 submissions: SwiftDataOnboardingSubmissionStore(modelContainer: container))
             let cache = SwiftDataCatalogCache(modelContainer: container)
@@ -30,6 +39,8 @@ struct teachLogApp: App {
                 let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
                 let live = DefaultLiveSessionService(teacherID: teacherID, authentication: authentication, tracking: tracking, cache: cache, remote: remote, sync: sync)
                 return HomeViewModel(service: live, contexts: contexts, catalog: catalog, cache: cache, teacherID: teacherID)
+            }, makeHistory: {
+                HistoryViewModel(repository: tracking, teacherID: try await authentication.teacherID())
             }))
         } catch {
             _model = State(initialValue: nil)

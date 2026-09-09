@@ -20,6 +20,11 @@ struct ActivityPickerView: View {
                             }
                         }
                         .accessibilityIdentifier("activity.context")
+                        if let context = model.contexts.first(where: { $0.id == model.contextID }) {
+                            Text("\(context.course.name) · \(context.group.name) · \(context.period.label)")
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("activity.selectedContext")
+                        }
                     }
                 }
                 if model.isCached { Text("Datos guardados; no fue posible actualizar el catálogo.").foregroundStyle(.secondary) }
