@@ -673,7 +673,7 @@ S03 EN CURSO — Login y onboarding.
 S04 EN CURSO — Persistencia y eventos; base transaccional y emisor probados.
 S05 EN CURSO — Restauración autenticada y ciclo UI offline probados;
 accesibilidad y escenarios adicionales pendientes.
-S06 EN CURSO — Historial local y detalle de lectura; consulta remota pendiente.
+S06 EN CURSO — Historial local/remoto paginado y detalle; conciliación pendiente.
 S07 PENDIENTE — Editor y corrección; cierre de rango depende de S08.
 S08 PENDIENTE — Retrospectivo, conflictos y recuperación.
 S09 PENDIENTE — Sugerencias y Perfil.
@@ -1066,3 +1066,32 @@ CONTINUACIÓN — 2026-09-09 — NOMBRES CACHEADOS EN HISTORIAL S06
 ✅ xcodebuild: 53 pruebas unitarias y 1 UI pasan; git diff --check sin errores.
    Log: /private/tmp/teachlog-history.log. No se repitió Release en esta entrega.
 [ ] S06 sigue abierto por consulta remota paginada y conciliación.
+
+CONTINUACIÓN — 2026-09-09 — HISTORIAL REMOTO PAGINADO S06
+✅ teachLog/Domain/SessionHistoryRemote.swift: contratos de página remota y carga.
+✅ teachLog/Data/RemoteSessionRepository.swift: GET activity-sessions con
+   limit/offset, arreglo directo, UUID únicos y detalles autenticados por docente.
+   Valida limit 1...100 y offset no negativo antes de enviar solicitudes.
+✅ teachLog/Data/DefaultHistoryPageLoader.swift: importa detalles con la política
+   existente de persistencia; no crea eventos ni sobrescribe historial local con
+   eventos. Si falla una importación, el cursor no avanza y se puede reintentar.
+✅ teachLog/Presentation/History/HistoryViewModel.swift y HistoryView.swift:
+   muestra datos locales primero, actualiza páginas de 20, conserva datos ante
+   fallos y reintenta el mismo offset; refrescar vuelve a la primera página.
+✅ teachLog/App/teachLogApp.swift y
+   teachLog/Presentation/Authentication/AppSessionModel.swift: composición remota
+   por docente y limpieza de Home/Historial ante pérdida de autenticación.
+✅ teachLog/App/LiveSessionUITestEnvironment.swift: listado remoto vacío controlado.
+✅ teachLogTests/RemoteHistoryTests.swift: contrato, importación sin outbox,
+   paginación inválida, duplicados y reintento conservando datos locales.
+✅ teachLogUITests/AuthenticatedRestorationUITests.swift: prueba independiente de
+   historial autenticado. Cuenta real: primera página con 10 registros, siguiente
+   vacía; ambas HTTP 200. La app importó y mostró el historial sin error.
+✅ Validación: 57 pruebas unitarias, 1 UI de ciclo local y 1 UI de historial real
+   pasan. Release compila; git diff --check sin errores. Logs en /private/tmp/:
+   teachlog-history-remote.log, teachlog-history-authenticated.log, teachlog-release.log.
+   La prueba heredada de sesión activa falló por ausencia de cronómetro: se
+   confirmó GET activity-sessions/active = null. No se modificaron sesiones remotas.
+[ ] S06: filtros técnicos y conciliación completa de versiones/eventos locales.
+   La protección actual conserva toda sesión con eventos locales, incluso ACK;
+   no se considera resuelta la actualización remota de esas sesiones.

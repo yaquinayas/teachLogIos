@@ -108,6 +108,11 @@ final class AppSessionModel {
         }
         history?.deactivate()
         history = try await makeHistory?()
+        history?.onAuthenticationLost = { [weak self] in
+            self?.home?.deactivate(); self?.home = nil
+            self?.history?.deactivate(); self?.history = nil
+            self?.resetForm(); self?.route = .login
+        }
         route = .main
     }
 

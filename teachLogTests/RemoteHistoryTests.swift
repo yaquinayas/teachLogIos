@@ -1,0 +1,106 @@
+import Foundation
+import Testing
+@testable import teachLog
+
+private actor HistoryCredentials: CredentialStore {
+    func read() -> Credentials? {
+        .init(accessToken: OnboardingTestFixtures.token, refreshToken: "test", tokenType: "Bearer", expiresIn: 3600, issuedAt: Date())
+    }
+    func save(_ credentials: Credentials) {}
+    func clear() {}
+}
+
+private actor HistoryTransport: HTTPTransport {
+    let id = UUID()
+    let duplicate: Bool
+    private(set) var requests: [URLRequest] = []
+    init(duplicate: Bool = false) { self.duplicate = duplicate }
+    func send(_ request: URLRequest) throws -> HTTPResponse {
+        requests.append(request)
+        if request.url?.path == "/activity-sessions" {
+            let ids = duplicate ? [id, id] : [id]
+            return HTTPResponse(data: try JSONEncoder().encode(ids.map { ["id": $0.uuidString] }), statusCode: 200)
+        }
+        let start = "2026-09-09T12:00:00Z", end = "2026-09-09T12:01:00Z"
+        let dto = ActivitySessionDetailDTO(id: id.uuidString, teacherId: OnboardingTestFixtures.teacherID.uuidString,
+            teachingContextId: UUID().uuidString, period: nil, course: nil, group: nil,
+            state: "Completed", captureMode: "LIVE", startedAt: start, endedAt: end, version: 2,
+            segments: [], events: [
+                .init(id: UUID().uuidString, deviceId: UUID().uuidString, sequenceNumber: 1, eventType: "SessionStarted", occurredAt: start, payload: [:]),
+                .init(id: UUID().uuidString, deviceId: UUID().uuidString, sequenceNumber: 2, eventType: "SessionCompleted", occurredAt: end, payload: [:])])
+        return HTTPResponse(data: try JSONEncoder().encode(dto), statusCode: 200)
+    }
+}
+
+private actor RetryingHistoryLoader: HistoryPageLoader {
+    private(set) var offsets: [Int] = []
+    func load(limit: Int, offset: Int) throws -> Int {
+        offsets.append(offset)
+        if offsets.count == 1 { return limit }
+        if offsets.count == 2 { throw URLError(.notConnectedToInternet) }
+        return 0
+    }
+}
+
+struct RemoteHistoryTests {
+    private func remote(_ transport: HistoryTransport) -> DefaultRemoteSessionRepository {
+        let base = URL(string: "https://example.com")!
+        let auth = DefaultAuthenticationRepository(store: HistoryCredentials(), transport: transport, authBaseURL: base)
+        return DefaultRemoteSessionRepository(authentication: auth, baseURL: base, teacherID: OnboardingTestFixtures.teacherID)
+    }
+
+    @Test func loadsDirectArrayAndPersistsDetailWithoutOutbox() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("remote-history-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store")))
+        let transport = HistoryTransport()
+        let teacher = OnboardingTestFixtures.teacherID
+        let loader = DefaultHistoryPageLoader(remote: remote(transport), local: repository, teacherID: teacher)
+        #expect(try await loader.load(limit: 20, offset: 40) == 1)
+        let requests = await transport.requests
+        let url = try #require(requests.first?.url)
+        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(query.first { $0.name == "offset" }?.value == "40")
+        #expect(query.first { $0.name == "limit" }?.value == "20")
+        #expect(requests.count == 2)
+        let sessions = try await repository.recentSessions(teacherID: teacher, limit: 20)
+        #expect(sessions.count == 1)
+        #expect(sessions.first?.state == .completed)
+        #expect(sessions.first?.activeDuration(at: Date()) == 60)
+        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100).isEmpty)
+    }
+
+    @Test func rejectsDuplicateIDsBeforeFetchingDetails() async throws {
+        let transport = HistoryTransport(duplicate: true)
+        await #expect(throws: HTTPError.invalidResponse) { try await remote(transport).page(limit: 20, offset: 0) }
+        #expect(await transport.requests.count == 1)
+    }
+
+    @Test func invalidPaginationDoesNotSendRequests() async throws {
+        let transport = HistoryTransport()
+        await #expect(throws: SessionHistoryError.invalidPagination) { try await remote(transport).page(limit: 101, offset: 0) }
+        await #expect(throws: SessionHistoryError.invalidPagination) { try await remote(transport).page(limit: 20, offset: -1) }
+        #expect(await transport.requests.isEmpty)
+    }
+
+    @MainActor @Test func networkFailureKeepsLocalDataAndRetriesSameOffset() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("history-retry-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store")))
+        let teacher = UUID()
+        let session = try await repository.start(teacherID: teacher, contextID: UUID(), activity: .init(id: UUID(), name: "Local"), at: Date())
+        let loader = RetryingHistoryLoader()
+        let model = HistoryViewModel(repository: repository, teacherID: teacher, pageLoader: loader)
+        await model.load()
+        #expect(model.hasMore)
+        await model.load(more: true)
+        #expect(model.errorMessage != nil)
+        #expect(model.sessions.map(\.id) == [session.id])
+        await model.load(more: true)
+        #expect(await loader.offsets == [0, 20, 20])
+        #expect(!model.hasMore)
+        #expect(model.errorMessage == nil)
+    }
+}

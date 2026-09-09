@@ -68,6 +68,8 @@ actor LiveUITestTransport: HTTPTransport {
             return try response(ContextualDefinitionsPageDTO(items: Array(items.dropFirst(offset).prefix(limit)), limit: limit, offset: offset))
         case "/activity-sessions/active":
             return HTTPResponse(data: Data("null".utf8), statusCode: 200)
+        case "/activity-sessions":
+            return HTTPResponse(data: Data("[]".utf8), statusCode: 200)
         case "/activity-events/batch":
             let batch = try JSONDecoder().decode(EventBatchRequestDTO.self, from: request.httpBody ?? Data())
             let ids = batch.events.compactMap { event -> String? in

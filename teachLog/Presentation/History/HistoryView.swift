@@ -6,7 +6,7 @@ struct HistoryView: View {
 
     var body: some View {
         List {
-            Text("Sesiones guardadas en este dispositivo.").font(.footnote).foregroundStyle(.secondary)
+            Text("Sesiones guardadas; se actualizan desde el servidor cuando hay conexión.").font(.footnote).foregroundStyle(.secondary)
             if let error = model.errorMessage {
                 Text(error)
                 Button("Reintentar") { Task { await model.load() } }

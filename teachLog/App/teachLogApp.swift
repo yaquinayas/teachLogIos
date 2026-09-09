@@ -40,7 +40,10 @@ struct teachLogApp: App {
                 let live = DefaultLiveSessionService(teacherID: teacherID, authentication: authentication, tracking: tracking, cache: cache, remote: remote, sync: sync)
                 return HomeViewModel(service: live, contexts: contexts, catalog: catalog, cache: cache, teacherID: teacherID)
             }, makeHistory: {
-                HistoryViewModel(repository: tracking, teacherID: try await authentication.teacherID(), cache: cache)
+                let teacherID = try await authentication.teacherID()
+                let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
+                let loader = DefaultHistoryPageLoader(remote: remote, local: tracking, teacherID: teacherID)
+                return HistoryViewModel(repository: tracking, teacherID: teacherID, cache: cache, pageLoader: loader)
             }))
         } catch {
             _model = State(initialValue: nil)

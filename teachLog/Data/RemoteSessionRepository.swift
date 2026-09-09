@@ -1,6 +1,6 @@
 import Foundation
 
-actor DefaultRemoteSessionRepository: RemoteSessions {
+actor DefaultRemoteSessionRepository: RemoteSessions, SessionHistoryRemote {
     let authentication: DefaultAuthenticationRepository
     let baseURL: URL
     let teacherID: UUID
@@ -12,6 +12,23 @@ actor DefaultRemoteSessionRepository: RemoteSessions {
         let data = try await get("activity-sessions/active")
         guard let identity = try BackendJSON.decoder().decode(Identity?.self, from: data) else { return nil }
         return try await detail(id: identity.id)
+    }
+    func page(limit: Int, offset: Int) async throws -> [ActivitySession] {
+        guard (1...100).contains(limit), offset >= 0 else { throw SessionHistoryError.invalidPagination }
+        struct Identity: Decodable { let id: UUID }
+        var components = URLComponents(url: baseURL.appendingPathComponent("activity-sessions"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [.init(name: "limit", value: String(limit)), .init(name: "offset", value: String(offset))]
+        guard let url = components.url else { throw HTTPError.invalidResponse }
+        var request = URLRequest(url: url); request.timeoutInterval = 10
+        let response = try await authentication.sendAuthorized(request, teacherID: teacherID)
+        let identities = try BackendJSON.decoder().decode([Identity].self, from: response.data)
+        guard identities.count <= limit, Set(identities.map(\.id)).count == identities.count else { throw HTTPError.invalidResponse }
+        var sessions: [ActivitySession] = []
+        for identity in identities {
+            try Task.checkCancellation()
+            sessions.append(try await detail(id: identity.id))
+        }
+        return sessions
     }
     func detail(id: UUID) async throws -> ActivitySession {
         let data = try await get("activity-sessions/\(id.uuidString.lowercased())")
