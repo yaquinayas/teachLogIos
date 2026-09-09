@@ -28,6 +28,10 @@ final class teachLogUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.secureTextFields["login.password"].exists)
+        XCTAssertFalse(app.buttons["login.submit"].isEnabled)
+
         // Use XCTAssert and related functions to verify your tests produce the correct results.
         // XCUIAutomation Documentation
         // https://developer.apple.com/documentation/xcuiautomation

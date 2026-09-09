@@ -1,7 +1,7 @@
 TEACHLOG — ROADMAP DE IMPLEMENTACIÓN IOS
 ======================================
 Fecha: 2026-09-09
-Estado: planificación; ningún sprint de implementación completado.
+Estado: implementación iniciada; S00–S04 EN CURSO con validaciones parciales registradas.
 Alcance: paridad funcional documentada, Clean Architecture, persistencia offline,
 sincronización, accesibilidad y HealthKit sujeto a contrato aprobado.
 
@@ -251,6 +251,50 @@ consulta o evidencia del backend es una dependencia, no una validación realizad
 4. SPRINTS
 ==========
 
+SEGUIMIENTO VISUAL
+✅ = ítem implementado y verificado con la evidencia indicada.
+[ ] = pendiente de implementar o validar. Un check de ítem no cierra el sprint.
+La solicitud actual autoriza estos checks en este archivo pese a la regla general
+anterior de comunicación sin emojis.
+
+S00 — Parcial
+✅ Scheme, destinos y baseline identificados; fallos UI iniciales documentados.
+✅ Tracking /health respondió HTTP 200; no verifica base de datos.
+[ ] Validación autenticada real de Auth/Forms y decisiones diferidas.
+S01 — Parcial
+✅ iOS 17 y Swift 6 configurados; compilación Debug/Release en SDK disponible.
+✅ Capas App/Domain/Data/Network/Presentation/Security y contratos integrados.
+✅ xcconfig/Info.plist por ambiente, validación de URLs y restricción ATS Debug.
+✅ Icono 1024×1024 sin alfa y prueba de configuración del bundle.
+[ ] Ejecución iOS 17, accesibilidad completa y configuración de dispositivo físico.
+S02 — Parcial
+✅ HTTPClient actor y codificación RFC 3339 con/sin fracciones.
+✅ Credenciales completas en Keychain y rotación verificada.
+✅ Refresh preventivo/coordinado; concurrencia, segundo 401 y 403 probados.
+✅ Logout durante solicitud, refresh y guardado suspendido: no restaura credenciales.
+[ ] Fallos adicionales de Keychain/transporte y validación de Auth real.
+S03 — Parcial
+✅ Login y navegación por onboarding; prueba UI de campos y botón vacío.
+✅ Formulario dinámico y ruta/payload con versión recibida, verificados con fixture.
+✅ Reintento del PATCH sin reenviar respuestas dentro de la misma ejecución.
+✅ Recibo por docente persistido; reapertura recupera PATCH sin repetir POST confirmado.
+✅ POST de resultado incierto no se reenvía automáticamente ni completa onboarding.
+[ ] Prueba autenticada real de formulario y accesibilidad completa.
+S04 — Parcial
+✅ ModelContainer con sesiones, segmentos, pausas, eventos y estado de instalación.
+✅ Inicio/pausa/reanudación/finalización transaccionales con eventos y secuencias.
+✅ Persistencia tras reapertura, aislamiento por docente y rollback comprobados.
+✅ Emisor de batch con identidad/cuerpo estables después de timeout.
+✅ accepted/ignored -> SYNCED; rejected -> ERROR; IDs ausentes -> PENDING.
+✅ Intentos registrados y recuperación de SYNCING interrumpido.
+[ ] Integración con Home/catálogo, estados derivados de clasificación y sync en UI.
+[ ] Paridad completa de validaciones temporales, caché remota y backend real.
+S05 — Parcial
+✅ Consulta de catálogo por contexto, búsqueda/paginación y mapeo a dominio probados.
+[ ] Contextos docentes, caché, selector y conexión con Home.
+S06–S13 — Pendientes; consultar tareas y dependencias de cada sprint.
+
+
 Los sprints son incrementos verificables; no se fijan fechas ni duración sin
 capacidad de trabajo y disponibilidad de backend. Todos inician PENDIENTES.
 Cada cierre exige los criterios propios y la definición de terminado de §5.
@@ -272,7 +316,7 @@ S01 — Estructura, composición, configuración y recursos
 Dependencias: S00; D01 para cambios de versión.
 Trabajo:
 - Aplicar organización de §2 e integrar dominio/tema/contratos ya verificados.
-- Configurar iOS 17 y Swift 6 según D01, revisando compatibilidad y concurrencia.
+- ✅ Configurar iOS 17 y Swift 6 según D01, revisando compatibilidad y concurrencia.
 - Configurar ambientes y exposición en Info.plist de URLs y formulario.
 - Usar ejemplos xcconfig como base, no como configuración efectiva sin revisar.
 - Excepción ATS únicamente Debug y limitada al host necesario; Release con HTTPS
@@ -287,9 +331,9 @@ Pruebas: configuración válida/inválida, recursos, compilación y smoke UI.
 S02 — Autenticación técnica y cliente HTTP
 Dependencias: S01 y D02.
 Trabajo:
-- HTTPClient actor con URLSession; DTO con useDefaultKeys; ISO 8601/RFC 3339
+- ✅ HTTPClient actor con URLSession; DTO con useDefaultKeys; ISO 8601/RFC 3339
   con/sin fracciones y salida UTC. Errores de mapeo explícitos para enums inválidos.
-- Keychain para access/refresh token, token_type y expires_in como conjunto
+- ✅ Keychain para access/refresh token, token_type y expires_in como conjunto
   coherente; Authorization usa el token_type recibido.
 - Renovación preventiva al solicitar acceso cercano al vencimiento; coordinarla
   con el refresh por 401 y validar el request refresh_token contra Auth.
@@ -325,16 +369,16 @@ Pruebas: login válido/inválido, restauración, errores Forms/PATCH, cambio de 
 S04 — Persistencia transaccional, dominio y outbox de tracking
 Dependencias: S02; S03 para probar aislamiento de cuentas desde UI.
 Trabajo:
-- ModelContainer compartido; SessionRecord, ActivitySegmentRecord,
+- ✅ ModelContainer compartido; SessionRecord, ActivitySegmentRecord,
   SessionPauseRecord, PendingEventRecord y DeviceStateRecord del esquema.
 - Claves sintéticas/validaciones de unicidad donde SwiftData lo requiera;
   aislamiento por teacherId, cascadas y mappers explícitos.
 - Invariantes temporales, clasificación derivada y sync derivado de eventos.
-- Transacción dedicada para sesión/segmentos/pausas + evento + reserva de
+- ✅ Transacción dedicada para sesión/segmentos/pausas + evento + reserva de
   sequenceNumber Int64 creciente; deviceId estable por instalación.
-- Emisor básico POST activity-events/batch: orden por secuencia, UUID y timestamps
+- ✅ Emisor básico POST activity-events/batch: orden por secuencia, UUID y timestamps
   inmutables, SessionStarted primero por occurred_at/sequence_number.
-- accepted/ignored -> SYNCED; rejected funcional -> ERROR; ausentes y fallos
+- ✅ accepted/ignored -> SYNCED; rejected funcional -> ERROR; ausentes y fallos
   recuperables -> PENDING. Confirmación transaccional y recuperación de SYNCING
   interrumpido. No enviar batch vacío ni teacher_id.
 Salida: estado local y eventos sobreviven cierre forzado; un fallo de guardado
@@ -614,12 +658,12 @@ Escenarios obligatorios de aceptación:
 ==============
 
 Estados: PENDIENTE | EN CURSO | BLOQUEADO | COMPLETADO.
-S00 PENDIENTE — Conciliación de contratos y baseline.
-S01 PENDIENTE — Estructura y configuración.
-S02 PENDIENTE — Keychain y HTTPClient.
-S03 PENDIENTE — Login y onboarding.
-S04 PENDIENTE — Persistencia y eventos.
-S05 PENDIENTE — Home, catálogo y sesiones.
+S00 EN CURSO — Conciliación de contratos y baseline.
+S01 EN CURSO — Estructura y configuración.
+S02 EN CURSO — Keychain y HTTPClient.
+S03 EN CURSO — Login y onboarding.
+S04 EN CURSO — Persistencia y eventos; base transaccional y emisor probados.
+S05 EN CURSO — Catálogo contextual probado; Home y contextos pendientes.
 S06 PENDIENTE — Historial y detalle.
 S07 PENDIENTE — Editor y corrección; cierre de rango depende de S08.
 S08 PENDIENTE — Retrospectivo, conflictos y recuperación.
@@ -641,3 +685,212 @@ Revisión documental posterior a respuestas del usuario:
   sin URLs definitivas; D10 registra limitación de consulta histórica/fechas.
 - Solo roadmap_ios.txt modificado; sin implementación ni validación de backend
   real. S00 conserva PENDIENTE hasta baseline y comprobaciones requeridas.
+
+IMPLEMENTACIÓN — 2026-09-09 — INCREMENTOS S00/S01/S02/S03
+-------------------------------------------------------
+Estado real: base ejecutable implementada, todavía sin tracking S04–S10.
+No se consideran cerrados los sprints por las validaciones pendientes indicadas.
+
+Archivos creados/modificados y finalidad:
+- teachLog.xcodeproj/project.pbxproj: iOS 17, Swift 6, configuraciones Debug/Release,
+  plist efectivos y exclusión de archivos de configuración del bundle de recursos.
+  Default isolation nonisolated para dominio/red; presentación usa @MainActor.
+  Se conservan firma y bundle identifier existentes.
+- teachLog/teachLogApp.swift -> teachLog/App/teachLogApp.swift: entrada reubicada,
+  composición de HTTP/Keychain/repositorios y estado raíz; error de configuración
+  controlado en lugar de utilizar hosts de producción pendientes.
+- teachLog/ContentView.swift: TabView Inicio/Historial/Perfil; primeras dos pestañas
+  aún sin funcionalidad, Perfil permite logout. No representa S05/S06 completados.
+- teachLog/Domain/TeachLogDomain.swift: base contractual integrada; eventos nuevos
+  exigen contexto al iniciar y actividad explícita al reanudar según D03/D04.
+- teachLog/Domain/Authentication.swift: credenciales y protocolos independientes.
+- teachLog/Domain/Onboarding.swift: formulario de dominio y protocolo de encuesta.
+- teachLog/Network/APIConfiguration.swift: URLs/formulario desde bundle, validación
+  de HTTPS, placeholders y restricciones HTTP coherentes con ATS de Debug.
+- teachLog/Network/TeachLogAPIContracts.swift: DTO originales integrados; contratos
+  no implementados en este incremento siguen como base, incluidos los de salud.
+- teachLog/Network/HTTPClient.swift: URLSession actor, transporte inyectable y
+  serialización RFC 3339 con y sin fracciones; sin logs sensibles.
+- teachLog/Security/KeychainCredentialStore.swift: tokens y metadatos guardados como
+  un único elemento Keychain, actualización atómica y accesibilidad del dispositivo.
+- teachLog/Data/AuthenticationRepository.swift: login, renovación preventiva,
+  refresh compartido ante 401, reintento único y logout sin tocar datos de dominio.
+- teachLog/Data/OnboardingRepository.swift: consulta/mapeo de encuesta, envío usando
+  versión recibida y PATCH de onboarding; tipos desconocidos fallan explícitamente.
+- teachLog/Presentation/Authentication/AppSessionModel.swift: estados raíz,
+  autenticación y coordinación enviar/confirmar encuesta.
+- teachLog/Presentation/Authentication/AuthenticationRootView.swift: formulario
+  de login, estados de carga/error y navegación según onboarding del usuario.
+- teachLog/Presentation/Onboarding/OnboardingView.swift: textfield/select dinámicos,
+  envío y reintento de confirmación sin reenviar dentro de la misma ejecución.
+- teachLog/Design/TeachLogTheme.swift: paleta de referencia integrada.
+- teachLog/Configuration/Debug.xcconfig: localhost y puertos 8080/8081/8082/8084,
+  formulario confirmado y ambiente Debug.
+- teachLog/Configuration/Release.xcconfig: variables de producción aún pendientes;
+  el validador impide tratarlas como URLs utilizables.
+- teachLog/Configuration/Info-Debug.plist: variables y excepción ATS solo localhost.
+- teachLog/Configuration/Info-Release.plist: variables sin excepción ATS.
+- teachLog/Assets.xcassets/AppIcon.appiconset/Contents.json y AppIcon-1024.png:
+  icono de referencia integrado; dimensiones 1024×1024, sin alfa.
+- teachLogTests/APIConfigurationTests.swift: validación de ambiente, URLs y bundle.
+- teachLogTests/AuthenticationRepositoryTests.swift: refresh concurrente, preventivo,
+  fallo, segundo 401, 403, fechas y rotación real de Keychain en servicio aislado.
+- teachLogTests/OnboardingRepositoryTests.swift: navegación, logout, PATCH fallido,
+  no reenvío en reintento y versión/ruta/payload Forms obtenidos de fixture.
+- teachLogUITests/teachLogUITests.swift: aserciones de login y envío deshabilitado
+  con campos vacíos. Las pruebas de plantilla restantes no se consideran cobertura.
+
+Validación ejecutada:
+- Herramientas: DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer en cada
+  comando, porque xcode-select del sistema apunta a CommandLineTools. No se cambió
+  la selección global. Scheme teachLog, simulador iPhone 17 iOS 26.5,
+  UDID F97ED885-0183-457B-8033-568076E3A24F.
+- xcodebuild -list y -showdestinations: ejecutados. Sandbox impedía CoreSimulator;
+  pruebas ejecutadas con aprobación fuera del sandbox.
+- Baseline test de plantilla: compiló, prueba unitaria pasó; dos tests UI fallaron
+  en ejecución con clones. Log reportó xcrun sin simctl; no se atribuye a cambios.
+  Evidencia: /private/tmp/teachlog-baseline.log.
+- S01 unit tests: TEST SUCCEEDED; /private/tmp/teachlog-s01.log.
+- S02 unit tests: 13 tests pasaron; /private/tmp/teachlog-s02.log.
+- Última validación S03: 18 unit tests y test UI de login pasaron.
+  Comando (prefijo DEVELOPER_DIR indicado arriba):
+  xcodebuild -project teachLog.xcodeproj -scheme teachLog \
+    -destination 'platform=iOS Simulator,id=F97ED885-0183-457B-8033-568076E3A24F' \
+    -derivedDataPath /private/tmp/teachlog-ios-build -parallel-testing-enabled NO \
+    -only-testing:teachLogTests -only-testing:teachLogUITests/teachLogUITests/testExample test
+  Log: /private/tmp/teachlog-s03.log.
+- Release: BUILD SUCCEEDED con -configuration Release,
+  -destination 'generic/platform=iOS Simulator',
+  -derivedDataPath /private/tmp/teachlog-ios-release; /private/tmp/teachlog-release.log.
+  Info.plist generado verificado: MinimumOSVersion=17.0, sin excepción ATS,
+  producción pendiente. Compilar Release no implica build listo para distribuir.
+- plutil -lint: proyecto y ambos plist válidos. git diff --check correcto.
+- GET http://localhost:8082/health: HTTP 200 fuera del sandbox; confirma proceso
+  HTTP de Tracking, no PostgreSQL ni endpoints autenticados.
+
+Pendientes de este incremento:
+- S00: fixtures/validación reales de Auth y Forms, D06/D07/D08/D10 según dependencia.
+- S01: ejecución en iOS 17 (solo runtime 26.5 disponible), revisión completa de
+  accesibilidad/modos y configuración de host LAN si se prueba en iPhone físico.
+  HTTP Debug se limita a localhost; cambiar a LAN requiere ajustar validación y
+  excepción ATS conjuntamente, además de variables, sin habilitar cargas globales.
+- S02: validar request refresh_token con Auth real, pruebas de logout durante
+  refresh/solicitudes en vuelo y fallos de Keychain/transporte adicionales.
+- S03: login/envío real con cuenta de prueba; semántica de metadata Forms y
+  componentes requeridos contra respuesta real. PATCH fallido se recuerda solo
+  en memoria: falta persistir recibo por usuario para evitar reenvío tras force quit
+  entre POST confirmado y PATCH. Un timeout de Forms tiene resultado incierto;
+  el contrato no documenta una consulta/idempotencia para resolverlo automáticamente.
+- Presentación muestra errores genéricos sin HTTP/JWT; no solicita salud.
+- S04 y siguientes siguen PENDIENTES. Siguiente trabajo: robustecer pruebas de
+  autenticación en vuelo y recuperación de onboarding, después persistencia/outbox
+  de tracking. No implementar salud hasta resolver D08.
+
+Revisión visual: login abierto en iPhone 17, modo claro; campos y botón sin
+recortes. Captura /private/tmp/teachlog-login.png. Oscuro, VoiceOver y tamaños
+de accesibilidad todavía pendientes; esta captura no sustituye esas pruebas.
+
+CONTINUACIÓN — 2026-09-09 — RECUPERACIÓN S03 Y BASE S04
+------------------------------------------------------
+Los pendientes del registro anterior son históricos; este bloque y el seguimiento
+visual al inicio de §4 reflejan el estado actual. Los checks se agregaron por
+solicitud explícita del usuario y no indican cierre de sprints incompletos.
+
+✅ Cambios implementados y verificados:
+- teachLog/Domain/Authentication.swift: lectura estricta del claim sub UUID para
+  aislar datos locales. No sustituye validación de firma/autorización en backend.
+- teachLog/Data/AuthenticationRepository.swift: invalidación inmediata de sesión,
+  cola ordenada de escrituras de credenciales y vinculación opcional de requests al
+  docente esperado. Logout no permite que un guardado anterior restaure tokens.
+- teachLog/Domain/Onboarding.swift: contrato del recibo por docente/formulario y
+  estado de envío incierto. No persiste respuestas ni credenciales.
+- teachLog/Persistence/OnboardingSubmissionStore.swift: entidad nueva
+  OnboardingSubmissionRecord y almacenamiento SwiftData de sending/confirmed;
+  clave docente/formulario, UUID de versión/envío y rollback ante error.
+- teachLog/Data/OnboardingRepository.swift: guarda sending antes del POST y
+  confirmed después de respuesta exitosa; retoma solo PATCH tras reapertura;
+  consulta Completed limpia recibo. Un resultado incierto impide repetir POST
+  automáticamente. Rechazos HTTP definidos permiten corregir/reintentar.
+- teachLog/Presentation/Authentication/AppSessionModel.swift: informa resultado
+  incierto y permite reconsultar estado, sin afirmar que el backend no guardó.
+- teachLog/App/teachLogApp.swift: crea el ModelContainer compartido e inyecta
+  almacenamiento del recibo. El repositorio de tracking aún no se conecta a Home.
+- teachLog/Persistence/TeachLogPersistence.swift: esquema compartido, almacenamiento
+  local sin CloudKit y URL temporal inyectable para pruebas de reapertura.
+- teachLog/Domain/TeachLogDomain.swift: ActivityEvent Codable para payload interno
+  persistido, separado del JSON HTTP mediante mapper.
+- teachLog/Domain/TrackingRepository.swift: protocolo de almacenamiento y ciclo
+  local, intentos/confirmaciones, errores, nombres contractuales y duración activa.
+- teachLog/Persistence/TrackingRecords.swift: SessionRecord, ActivitySegmentRecord,
+  SessionPauseRecord, PendingEventRecord y DeviceStateRecord según esquema fuente;
+  relaciones en cascada y claves únicas/sintéticas.
+- teachLog/Persistence/SwiftDataTrackingRepository.swift: actor de almacenamiento;
+  inicio con contexto/actividad obligatorios, pausa, reanudación con UUID nuevo,
+  cambio de actividad, completar/cancelar; evento y secuencia en el mismo save.
+  Actor único por contenedor al componer tracking; nunca un repositorio por View.
+- teachLog/Network/TrackingEventMapper.swift: nombres y claves JSON exactos,
+  contexto solo en SessionStarted, fechas UTC, sin teacher_id ni notes.
+- teachLog/Data/TrackingSyncService.swift: un lote de hasta 100 eventos por intento,
+  coordinador único, orden estable, sin regenerar IDs, validación de ACK y regreso
+  a PENDING ante fallos recuperables. Registra intento antes de HTTP.
+  HTTP funcionales detienen reenvío dejando ERROR; 401 usa refresh coordinado.
+- teachLogTests/AuthenticationRepositoryTests.swift: barreras controladas para
+  logout durante request, refresh y guardado suspendido; comprobación de subject.
+- teachLogTests/OnboardingRepositoryTests.swift: fixtures adaptados al aislamiento
+  por UUID y almacenamiento de recibos.
+- teachLogTests/OnboardingPersistenceTests.swift: reapertura en disco, aislamiento,
+  POST confirmado seguido de PATCH fallido y no reenvío de POST incierto.
+- teachLogTests/TrackingPersistenceTests.swift: persistencia/reapertura, pausas,
+  duración reconstruida, rollback parcial, aislamiento, concurrencia de inicio,
+  recuperación de intento y agotamiento de secuencia sin media operación.
+- teachLogTests/TrackingSyncTests.swift: timeout con cuerpo idéntico, ACK ajeno,
+  ACK parcial y 403 sin retry.
+- roadmap_ios.txt: checks por ítem y actualización del avance S00–S04.
+
+✅ Validaciones:
+- 36 pruebas unitarias en 7 suites (incluyen la prueba de plantilla existente)
+  y 1 prueba UI de login: TEST SUCCEEDED, 2026-09-09 09:26.
+- Comando: el xcodebuild test del registro anterior, mismo destino/DerivedData,
+  -parallel-testing-enabled NO, -only-testing:teachLogTests y
+  -only-testing:teachLogUITests/teachLogUITests/testExample.
+- Log: /private/tmp/teachlog-s03.log; resultado:
+  /private/tmp/teachlog-ios-build/Logs/Test/Test-teachLog-2026.09.09_09-26-38--0500.xcresult.
+- xcodebuild Release con el comando del registro anterior: BUILD SUCCEEDED;
+  /private/tmp/teachlog-release.log. Aviso de AppIntents sin dependencia, sin error.
+- git diff --check: correcto. No se modificó backend ni se activó HealthKit.
+
+[ ] Límites y siguiente incremento:
+- Un cierre entre éxito remoto del POST y save local del recibo sigue siendo
+  incierto. La app evita duplicarlo; resolver ese caso requiere consulta o
+  idempotencia confirmada de Forms. No se afirma entrega exactamente una vez.
+- S04 es infraestructura probada, todavía sin botones Home ni catálogo/contextos
+  remotos. No valida disponibilidad académica sin los datos de S05/D10.
+- activityEdited/activityDeleted/sessionEdited tienen mapper pero la mutación
+  local devuelve unsupportedEvent hasta S07; retrospectivo corresponde a S08.
+- Clasificación/sync derivados para presentación, integración remota y pruebas
+  adicionales de almacenamiento corrupto/errores reales siguen pendientes.
+- El coordinador envía un lote por llamada; triggers al crear cambios/abrir app
+  y drenado adicional se integrarán con Home; backoff/background quedan en S10.
+- Próximo trabajo: S05, selección contextual y conexión del ciclo local con Home,
+  conservando validaciones y la confirmación de finalización acordada en D05.
+
+ITERACIÓN PEQUEÑA — 2026-09-09 — CATÁLOGO CONTEXTUAL S05
+------------------------------------------------------
+✅ teachLog/Domain/ActivityCatalogRepository.swift: protocolo y página de dominio.
+✅ teachLog/Data/DefaultActivityCatalogRepository.swift: GET activity-definitions
+   con teaching_context_id obligatorio, búsqueda, limit/offset y vínculo al docente
+   autenticado. DTO -> dominio, UUID estrictos y exclusión mediante error de una
+   respuesta con actividades inactivas/duplicadas. Codifica + como %2B en búsqueda.
+✅ teachLogTests/ActivityCatalogRepositoryTests.swift: query contextual, búsqueda
+   con caracteres especiales, taxonomía, paginación inválida sin request, UUID
+   inválido y actividad inactiva.
+✅ 40 pruebas unitarias en 8 suites: TEST SUCCEEDED. Mismo comando unitario de S02,
+   destino iPhone 17 iOS 26.5 y paralelismo desactivado.
+   Log: /private/tmp/teachlog-s02.log (actualizado con esta ejecución).
+   Resultado: /private/tmp/teachlog-ios-build/Logs/Test/Test-teachLog-2026.09.09_09-44-25--0500.xcresult.
+✅ git diff --check correcto. El conflicto inicial de stringsdata por nombres
+   iguales se resolvió nombrando DefaultActivityCatalogRepository.swift en Data.
+[ ] Sin cambios UI: no se repitieron pruebas UI/visuales ni Release en esta iteración.
+[ ] Catálogo todavía sin caché ni composición en la app. Contextos, fechas civiles
+   académicas (D10), selector y Home siguen pendientes. No hubo consulta autenticada
+   real; las pruebas de red usan fixtures.

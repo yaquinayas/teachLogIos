@@ -1,0 +1,7 @@
+ONBOARDING_FORM_ID = 95f48595-f408-4dcc-923a-f17c72ea843b
+TEACHLOG_ENVIRONMENT = debug
+AUTH_BASE_URL = http:/$()/localhost:8080/
+FORMS_BASE_URL = http:/$()/localhost:8081/
+TRACKING_BASE_URL = http:/$()/localhost:8082/
+WEARABLE_BASE_URL = http:/$()/localhost:8084/
+// Override locally with Xcode build settings; never put credentials here.

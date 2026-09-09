@@ -8,17 +8,30 @@
 import SwiftUI
 
 struct ContentView: View {
-    var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
-    }
-}
+    @Bindable var model: AppSessionModel
 
-#Preview {
-    ContentView()
+    var body: some View {
+        TabView {
+            NavigationStack {
+                ContentUnavailableView("Registro no disponible", systemImage: "clock")
+                    .navigationTitle("Inicio")
+            }
+            .tabItem { Label("Inicio", systemImage: "house") }
+            NavigationStack {
+                ContentUnavailableView("Historial no disponible", systemImage: "calendar")
+                    .navigationTitle("Historial")
+            }
+            .tabItem { Label("Historial", systemImage: "calendar") }
+            NavigationStack {
+                Form {
+                    LabeledContent("Encuesta inicial", value: "Completada")
+                    Button("Cerrar sesión") { Task { await model.logout() } }
+                        .disabled(model.isBusy)
+                    if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
+                }
+                .navigationTitle("Perfil")
+            }
+            .tabItem { Label("Perfil", systemImage: "person") }
+        }
+    }
 }
