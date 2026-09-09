@@ -11,6 +11,10 @@ sincronización, accesibilidad y HealthKit sujeto a contrato aprobado.
 Fuentes revisadas y uso en este roadmap:
 - AGENTS.md: reglas de trabajo, arquitectura, UX, seguridad y validación.
 - connections.txt: formulario confirmado y configuración de servicios.
+- updateRequirementsBackend.txt: contrato actualizado de Tracking; confirma
+  contexto obligatorio, catálogo contextual y jerarquía pedagógica. No especifica
+  requests de Auth, Forms ni contrato HealthKit. Sus sprints son del backend y
+  no indican avance de los sprints iOS.
 - iosProject/instructionsIos.txt: alcance técnico, secuencia, invariantes,
   diferencias de plataforma y matriz de paridad.
 - iosProject/Reference/requirements-android-source.txt: endpoints, eventos,
@@ -61,7 +65,7 @@ teachLog/
   Presentation/         Views SwiftUI, estados y modelos de presentación.
     Authentication/     Login y restauración.
     Onboarding/         Encuesta dinámica.
-    Home/               Sesión, pausa, resumen y pendientes.
+    Home/               Sesión, pausa, confirmación y pendientes.
     Activities/         Selector reutilizable.
     History/            Listado y detalle.
     TimeEditor/         Distribución reutilizable.
@@ -112,7 +116,7 @@ Reubicaciones previstas:
 - Organizar teachLogTests/ por dominio, repositorios y contratos, y
   teachLogUITests/ por flujos, a medida que existan pruebas pertinentes.
 
-3. DECISIONES Y DIFERENCIAS QUE DEBEN RESOLVERSE
+3. DECISIONES, RESPUESTAS Y PENDIENTES
 ==============================================
 
 D01 — Versión mínima y lenguaje (S00/S01).
@@ -120,12 +124,20 @@ D01 — Versión mínima y lenguaje (S00/S01).
   Informar compatibilidad de dispositivos y efectos de concurrencia antes de
   cambiar valores. Confirmar destino; no reducir deployment target silenciosamente.
   Firma, equipo y bundle identifier requieren verificación antes de distribución.
-
+  R/: Usar lo que la guia sugiere
+  Estado: RESUELTO por el usuario: objetivo iOS 17 y Swift 6. Aplicar en S01;
+  amplía compatibilidad frente a iOS 26.5 y exige revisar concurrencia Swift 6.
+  No modifica por sí mismo firma/equipo/bundle identifier.
 D02 — Request de refresh (S00/S02).
   requirements-android-source.txt usa token_refresh; RefreshTokenRequestDTO
   codifica refresh_token. Verificar implementación vigente o contrato backend
   confirmado antes de integrar refresh; no enviar ambos campos por ensayo.
-
+  R/: Se usa access_token para el acceso y refresh_token para enviar antes de que caduque el tiempo y poder renovar el access_token
+  Estado: usar refresh_token según respuesta del usuario y DTO iOS; renovar
+  preventivamente antes del vencimiento al realizar solicitudes, coordinado con
+  el fallback ante 401. No depender de ejecución continua en background.
+  El documento Tracking nuevo no describe Auth: validar el request real en S02,
+  conservando registrada la diferencia con token_refresh de la referencia antigua.
 D03 — Catálogo, contextos y respuestas (S00/S05/S06).
   La referencia describe listados como arrays; el DTO contextual usa
   ContextualDefinitionsPageDTO con items/limit/offset. Los DTO exigen contexto
@@ -134,13 +146,27 @@ D03 — Catálogo, contextos y respuestas (S00/S05/S06).
   endpoints de taxonomía ni un endpoint de validación de solapamientos.
   APIConfiguration.swift representa suggestions solo como POST: planificar una
   distinción GET/POST conforme a las rutas ya documentadas al integrar S09.
-
+  R:/ Mantener lo que indique la carpeta iosProject dadoq ue se creo con las instrucciones especificas para este proyecto
+  Estado: RESUELTO documentalmente para selección contextual. La actualización
+  confirma items/limit/offset; teaching_context_id obligatorio e inmutable en
+  SessionStarted y presente en resumen/detalle. Catálogo con category_id/search.
+  Contextos devuelve {contexts:[...]}; listados ordinarios devuelven arrays.
+  Existen GET /pedagogical-models y GET /activity-categories (model_id obligatorio).
+  Validar campos restantes con fixtures; no inventar API de conflictos.
+  Los modelos Swift con contexto opcional necesitan ajuste al integrarlos,
+  conservando separadas la regla de contexto obligatorio y la de actividad.
 D04 — Reanudar sin actividad anterior (S00/S05).
   UX permite comenzar sin actividad. El contrato de SessionResumed requiere
   segment_id y solo reutiliza actividad nula si hay un segmento anterior.
   Confirmar cómo reanudar una sesión nunca clasificada. No crear actividad
   ficticia ni imponer una selección silenciosamente para ocultar el conflicto.
-
+R/: Se definio que una actviidad inicia si o si con actividad. Despues de una pausa se puede reanudar con la misma o seleccionar otra. No puede ser nula
+  Estado: RESUELTO por el usuario. Crear SessionStarted y ActivityStarted en una
+  transacción local, con orden cronológico/secuencia válido; reanudar siempre
+  con actividad explícita y segment_id nuevo, sea la misma actividad u otra.
+  Sustituye actividad opcional de AGENTS.md §5 e instructionsIos.txt/referencias.
+  Conservar capacidad de leer sesiones históricas sin clasificación; no rellenar
+  automáticamente huecos existentes ni invalidar datos remotos antiguos.
 D05 — Finalización y editor (S00/S05/S07).
   El resumen se describe como confirmación antes de guardar; los contratos de
   modelos indican registrar SessionCompleted antes de abrir el editor.
@@ -148,7 +174,13 @@ D05 — Finalización y editor (S00/S05/S07).
   cubrir salir del editor: una sesión ya completada no vuelve a estar activa.
   Separar la primera edición histórica con rango y pausas fijos de la posterior
   corrección de inicio/fin. No añadir edición de pausas sin evento soportado.
-
+R/: En la desicion mas reciente, cuando está la sesión activa y el usuario da en Finalizar, salta una alerta donde pregunta para confirmar. Si da que si, simplemente se finaliza y se muestra una especie de mensaje toast para confirmar. No hay ventana de resumen
+  Estado: RESUELTO por el usuario. Finalizar -> alerta -> confirmar -> guardar
+  SessionCompleted localmente -> mensaje breve accesible. Cancelar alerta no
+  cambia estado ni genera evento; fallo local no muestra éxito. No esperar ACK
+  remoto para confirmar guardado local; mostrar sync pendiente cuando corresponda.
+  Sin resumen ni apertura automática del editor tras finalizar. Edición posterior
+  desde historial/detalle o pendientes. Sustituye AGENTS.md §8 y navegación previa.
 D06 — Rejected y recuperación (S00/S04/S08).
   Un algoritmo antiguo deja rejected pendiente; AGENTS.md, guía iOS y modelos
   lo definen ERROR/revisión. Registrar la divergencia; el plan sigue la regla
@@ -157,13 +189,28 @@ D06 — Rejected y recuperación (S00/S04/S08).
   de automatizar esa detección; recuperar una sesión abierta no implica abandono.
   Un timeout no demuestra que una sesión nunca se sincronizó: verificar antes
   de eliminar localmente una sesión potencialmente aceptada por backend.
-
+R/ Sugiere algo
+  Propuesta PENDIENTE de aceptación para recuperación y descarte:
+  - Restaurar siempre la sesión abierta y su cronómetro al relanzar; mostrar
+    Continuar, Finalizar/corregir y Descartar sin etiquetarla automáticamente
+    como abandonada por un umbral arbitrario. No finalizar por tiempo transcurrido.
+  - Solo permitir descarte físico si todos sus eventos nunca se intentaron enviar
+    y no hay envío en curso. Si hubo intento/timeout, conservarla y reconciliar
+    antes de determinar descarte local o SessionCancelled.
+  - Rejected funcional conserva payload/identidad en ERROR para revisión, sin
+    retry automático; ausentes/errores de red siguen PENDING. No modificar
+    silenciosamente el payload de un evento ya enviado.
+  El documento nuevo aún dice rejected -> pendiente: la divergencia permanece;
+  ERROR sigue la regla explícita iOS de AGENTS.md hasta acuerdo distinto.
 D07 — Sugerencias (S00/S09).
   Referencias antiguas incluyen justificación y ejemplos sin contexto/categoría;
   AGENTS.md y DTO actuales incluyen contexto, categoría y descripción opcional.
   Planificar estos campos actuales, sin inventar campo JSON de justificación.
   Confirmar respuestas y estados exactos con backend antes de cerrar integración.
-
+R/: Lo dejamos para validar despues
+  Estado: validación diferida por el usuario a S09. El nuevo contrato confirma
+  contexto/categoría obligatorios, contexto actualmente seleccionable, modelo
+  activo y estados Pending/Approved/Rejected/Cancelled. No bloquea S01–S08.
 D08 — Salud (S11/S12, bloqueo específico).
   Elegir con backend contrato neutral, endpoint separado o aceptación explícita
   del UUID HealthKit en health_connect_record_id. Acordar eliminaciones, identidad,
@@ -174,13 +221,29 @@ D08 — Salud (S11/S12, bloqueo específico).
   la guía iOS exige persistir antes de avanzar, mientras el contrato Android
   retrasa la confirmación del token hasta el ACK completo. Definir el protocolo
   iOS y su recuperación sin pérdidas antes de implementar sincronización.
-
+R/ Validamos despues
 D09 — Producción y entorno (S01/S13).
   Connections resuelve el formulario, pero no URLs de producción ni firma.
   Configuración local por ambiente; localhost del simulador apunta al Mac y el
   dispositivo físico necesita un host LAN configurado fuera del código versionado.
   No trasladar 10.0.2.2, el ejemplo histórico de puerto 3000 o responses1.
+R/ Dejamos administrable en algun archivo y luego ajustamos
+  Estado: configuración por xcconfig/Info.plist aprobada; valores de producción
+  diferidos. Mantener puertos de connections.txt; 3000 en el documento backend
+  es un ejemplo, no una sustitución confirmada de TRACKING_PORT=8082.
+D10 — Disponibilidad de contextos históricos y fechas de periodo (S05/S08).
+  PENDIENTE: GET users/me/teaching-contexts solo entrega contextos activos de
+  periodos vigentes según fecha del servidor. Aceptar envío tardío con contexto
+  inactivo no implica disponer de una consulta para elegir contextos históricos.
+  No inventar esa ruta ni prometer retrospectivo de periodos anteriores sin
+  fuente confirmada; documentar alcance con caché y caso de instalación nueva.
+  start_date/end_date son fechas civiles YYYY-MM-DD, no timestamps RFC 3339.
+  Precisar zona y conversión de límites inclusivos antes de validar occurred_at;
+  no asumir que end_date equivale a medianoche UTC al comienzo de ese día.
 
+Las respuestas del usuario anteriores sustituyen las decisiones funcionales
+antiguas correspondientes. Se conservan esas referencias como antecedentes;
+no se han modificado AGENTS.md ni los archivos de iosProject/ en esta revisión.
 Los bloqueos se aplican a las tareas dependientes, no a todo el proyecto.
 El código Android vigente no está incluido entre los archivos revisados: su
 consulta o evidencia del backend es una dependencia, no una validación realizada.
@@ -195,7 +258,9 @@ Cada cierre exige los criterios propios y la definición de terminado de §5.
 S00 — Conciliación de contratos y base de validación
 Dependencias: ninguna.
 Trabajo:
-- Resolver D01–D07 con documentación vigente/evidencia donde sea necesario.
+- Incorporar respuestas D01–D09; resolver solo pendientes necesarios para cada
+  incremento. D07/D08 quedan diferidos; D06 contiene propuesta sin aceptación.
+- Verificar D10 antes de prometer selección de contextos de periodos anteriores.
 - Identificar esquema, simuladores, SDK y pruebas existentes con Xcode.
 - Registrar requests/responses sanitizados de Auth, Forms y Tracking para tests.
 - Precisar estado inicial sin red, sesión remota activa y reconciliación local.
@@ -207,6 +272,7 @@ S01 — Estructura, composición, configuración y recursos
 Dependencias: S00; D01 para cambios de versión.
 Trabajo:
 - Aplicar organización de §2 e integrar dominio/tema/contratos ya verificados.
+- Configurar iOS 17 y Swift 6 según D01, revisando compatibilidad y concurrencia.
 - Configurar ambientes y exposición en Info.plist de URLs y formulario.
 - Usar ejemplos xcconfig como base, no como configuración efectiva sin revisar.
 - Excepción ATS únicamente Debug y limitada al host necesario; Release con HTTPS
@@ -225,6 +291,8 @@ Trabajo:
   con/sin fracciones y salida UTC. Errores de mapeo explícitos para enums inválidos.
 - Keychain para access/refresh token, token_type y expires_in como conjunto
   coherente; Authorization usa el token_type recibido.
+- Renovación preventiva al solicitar acceso cercano al vencimiento; coordinarla
+  con el refresh por 401 y validar el request refresh_token contra Auth.
 - POST auth/api/login y auth/api/refresh; un refresh compartido para 401
   concurrentes y un solo reintento original; sin bucles en login/refresh.
 - Invalidación de credenciales y retorno a Login ante fallo de refresh conforme
@@ -279,29 +347,38 @@ S05 — Home, contexto, catálogo y ciclo de sesión
 Dependencias: S03/S04; D03–D05 resueltas en tareas afectadas.
 Trabajo:
 - TabView solo Inicio/Historial/Perfil; Home sin sesión/con sesión/pausada.
-- GET users/me/teaching-contexts y activity-definitions, detalle por id,
-  búsqueda/paginación y caché por usuario/contexto con recientes.
+- GET users/me/teaching-contexts y activity-definitions?teaching_context_id=...,
+  detalle por id, búsqueda/paginación y caché por usuario/contexto con recientes.
+  Contexto obligatorio de la sesión, seleccionado entre los disponibles.
+- Preservar contexto y catálogo usados en eventos pendientes: backend admite
+  inactivación posterior, pero rechaza actividad nunca asignada al periodo/grupo.
 - TeachingContextRecord y ActivityDefinitionRecord con taxonomías y caducidad
   de caché explícita; no presentar sugerencias como catálogo aprobado.
-- Selector compartido desde inicio, cambio y reanudación; actividad opcional
-  al iniciar, sin segmento ficticio para tiempo no clasificado.
+- Selector compartido desde inicio, cambio y reanudación; actividad obligatoria
+  al iniciar y al reanudar, sin actividad ficticia ni identificador nulo.
 - STARTED/PAUSED/COMPLETED/CANCELLED con SessionStarted, ActivityStarted,
   SessionPaused, SessionResumed, SessionCompleted y SessionCancelled.
 - Cronómetro derivado de fechas y pausas; TimelineView solo actualiza UI.
-- Resumen sin confirmación redundante, pendientes y sesiones recientes.
+- Finalizar con alerta de confirmación; persistir al aceptar y mostrar mensaje
+  breve accesible, sin pantalla de resumen ni editor automático.
+- Pendientes y sesiones recientes; conservar lectura de datos históricos con huecos.
 - Consultar GET activity-sessions/active al conciliar estado; no duplicar una
   sesión remota ni perder trabajo local si la consulta falla.
 Salida: ciclo funcional offline, relanzamiento exacto y reanudación conforme
-al contrato; resumen conserva sesiones parcial o totalmente sin clasificar.
+al contrato; confirmación de finalización solo después de persistencia local.
 Áreas: teachLog/Presentation/Home/, Activities/, App/, Domain/, Data/,
 Persistence/, Network/, teachLogTests/, teachLogUITests/.
-Pruebas: con/sin actividad, pausas múltiples, reanudar igual/distinto, finalizar
-pausada, cancelar, force quit, sin catálogo en caché y sesión remota activa.
+Pruebas: impedir inicio sin actividad/contexto, pausas múltiples, reanudar
+igual/distinto con actividad explícita, confirmar/cancelar alerta, finalizar
+pausada, fallo de guardado sin éxito, force quit y sesión remota activa.
+Cubrir ausencia de catálogo en caché sin inventar actividades para iniciar offline.
 
 S06 — Historial y detalle con caché remota
 Dependencias: S05 y D03.
 Trabajo:
-- GET activity-sessions con limit/offset y filtros técnicos necesarios;
+- GET activity-sessions con limit/offset y filtros técnicos necesarios
+  (state, academic_period_id, course_id, group_id, teaching_context_id,
+  started_from, started_to; combinación AND, sin añadir filtros UI avanzados);
   GET activity-sessions/{session_id}; estados Started/Paused/Completed/Cancelled.
 - Persistir listado/detalle y reconstruir pausas desde eventos; conservar
   trabajo pendiente al reconciliar versiones/remoto, sin sobreescritura ciega.
@@ -317,12 +394,13 @@ reconciliación con eventos locales y detalle sin clasificación.
 S07 — Editor temporal reutilizable y corrección histórica
 Dependencias: S06; D05.
 Trabajo:
-- Editor común para completar pendientes, resumen y detalle, con modelos de
+- Editor común para completar pendientes, recuperación y detalle, con modelos de
   presentación separados de entidades. ActivityEdited/ActivityDeleted/SessionEdited.
 - Primera entrega: rango global y pausas fijos; distribuir periodo original,
   reducir última actividad, agregar contigua, eliminar devolviendo duración y
   confirmar solo cuando el periodo focalizado esté totalmente clasificado.
-- Distinguir esa validación de la sesión LIVE, que sí puede quedar sin clasificar.
+- Distinguir esa validación de la lectura/corrección de sesiones históricas con
+  huecos. La captura LIVE nueva exige actividad, según D04.
 - Segunda entrega dentro del sprint: corregir inicio/fin respetando segmentos
   y pausas existentes, con detección local/remota de conflictos según S08.
 - SessionEditDraftRecord y DraftActivityPeriodRecord; estados DRAFT/PREPARED,
@@ -341,6 +419,9 @@ S08 — Retrospectivo, conflictos y recuperación
 Dependencias: S07 para editor; D06 para detección automática de abandono.
 Trabajo:
 - Contexto, fecha/zona y construcción secuencial de bloque RETROSPECTIVE.
+  Mismo SessionStarted y catálogo contextual que LIVE; contexto obligatorio e
+  inmutable, inicio dentro de periodo inclusive. Resolver disponibilidad histórica
+  y semántica de fechas civiles de D10 antes de soportar periodos anteriores.
 - Inicio + actividad + duración positiva; solo última editable; agregar bloquea
   anterior y eliminar posteriores permite corregirla. Sin huecos ni tiempo libre.
 - Validar bloque dentro del periodo académico y startedAt < endedAt.
@@ -369,6 +450,9 @@ Trabajo:
 - Crear/listar/detallar/editar/eliminar con POST/GET activity-suggestions,
   GET/PATCH/DELETE activity-suggestions/{id}; separar métodos en catálogo.
 - Contexto, categoría, nombre y descripción opcional; edición solo Pending.
+  Crear con contexto actualmente seleccionable y categoría de modelo activo.
+  GET pedagogical-models y GET activity-categories?model_id=... para obtener
+  opciones cuando se necesiten; son rutas confirmadas, no funciones administrativas.
 - Pending se elimina; Approved puede pasar a Cancelled si backend lo permite;
   tratar 409 por actividad usada; Rejected/Cancelled se conservan como historial.
 - No implementar revisión administrativa ni incorporación automática al catálogo.
@@ -455,6 +539,7 @@ Trabajo:
   plist, entitlements e icono 1024×1024 sin canal alfa.
 - Preparar política de privacidad accesible para sincronización de salud y
   declaraciones App Store coherentes con datos realmente usados.
+- No integrar GET reports/effort: el backend lo declara todavía no disponible.
 - Revisar ausencia de secretos, IP privadas y payloads sensibles en repositorio
   o logs; no incluir notas, filtros avanzados ni dashboards no solicitados.
 Salida: evidencias registradas y build distribuible cuando configuración,
@@ -505,7 +590,9 @@ Sección 10, recursos                    -> S01, S13.
 Sección 11, secuencia                   -> S00–S13 y dependencias explícitas.
 Sección 12, paridad                     -> escenarios siguientes, cierre S13.
 Sección 13, diferencias de plataforma    -> S01–S04, S10–S12.
-Sección 14, confirmaciones backend      -> D02–D09; formulario ya confirmado.
+Sección 14, confirmaciones backend      -> D02–D10; formulario ya confirmado.
+Actualización backend §§4, 11–15         -> S04–S09; contexto y catálogo contextual.
+Decisiones usuario D04/D05              -> S05/S07; sustituyen flujo previo.
 
 Escenarios obligatorios de aceptación:
 - Login y refresh rotatorio sin duplicados: S02/S03/S10.
@@ -545,3 +632,12 @@ S13 PENDIENTE — Paridad y preparación de distribución.
 Por actualización registrar: fecha, sprint, trabajo terminado, rutas reales,
 comandos/resultados, decisiones resueltas, bloqueos y siguiente tarea concreta.
 No marcar COMPLETADO un sprint con criterios requeridos sin verificar.
+
+Revisión documental posterior a respuestas del usuario:
+- Integrado updateRequirementsBackend.txt y conservadas las respuestas originales.
+- D01/D04/D05 resueltas por usuario; D03 aclarada documentalmente. D02 define
+  refresh_token y renovación preventiva, con validación Auth pendiente.
+- D06 propuesta sin aceptación; D07/D08 diferidas; D09 configuración aprobada
+  sin URLs definitivas; D10 registra limitación de consulta histórica/fechas.
+- Solo roadmap_ios.txt modificado; sin implementación ni validación de backend
+  real. S00 conserva PENDIENTE hasta baseline y comprobaciones requeridas.

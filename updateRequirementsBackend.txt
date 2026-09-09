@@ -1,0 +1,752 @@
+REQUISITOS DEL CLIENTE MÓVIL — ACTIVITY TRACKING SERVICE
+=======================================================
+
+Este documento describe el contrato HTTP que debe cumplir la aplicación móvil
+para autenticarse, enviar eventos, consultar sesiones, usar el catálogo,
+gestionar onboarding y proponer actividades al backend actual.
+
+Estado documentado: Sprints 1, 2, 3, 4 y 6 completados. El Sprint 5 corresponde
+al frontend móvil. El Sprint 7 está planificado, pero sus reportes todavía no
+están implementados.
+
+
+1. ENDPOINTS DISPONIBLES
+=======================
+
+Comprobar disponibilidad:
+
+    GET /health
+
+Respuesta esperada:
+
+    HTTP 200 OK
+
+Este endpoint no comprueba la conexión con PostgreSQL; únicamente confirma que
+el proceso HTTP está respondiendo.
+
+Enviar eventos:
+
+    POST /activity-events/batch
+    Content-Type: application/json
+    Authorization: Bearer <JWT>
+
+La URL base depende del ambiente. Ejemplos:
+
+    Local:       http://localhost:3000
+    Producción:  https://<servicio-cloud-run>
+
+Todas las rutas salvo GET /health exigen un JWT RS256 en la cabecera
+Authorization. El backend valida firma, expiración, issuer y audience. El claim
+sub contiene el UUID del usuario y perms debe incluir el permiso requerido.
+
+
+2. ESTRUCTURA GENERAL DEL BATCH
+==============================
+
+Cada petición contiene uno o más eventos:
+
+    {
+      "events": [
+        { ...evento... }
+      ]
+    }
+
+Campos del nivel superior:
+
+- events: arreglo no vacío de eventos. Es obligatorio.
+
+El teacher_id se obtiene exclusivamente del claim sub del JWT y no debe
+enviarse en el JSON. Un batch puede contener eventos de varias sesiones del
+docente autenticado.
+
+No existe actualmente un tamaño máximo de batch definido por la aplicación.
+El cliente debe usar lotes razonables para evitar peticiones demasiado grandes
+y conservar los eventos hasta confirmar la respuesta del servidor.
+
+
+3. CAMPOS COMUNES DE CADA EVENTO
+================================
+
+Todo evento debe incluir:
+
+    {
+      "event_id": "UUID",
+      "session_id": "UUID",
+      "device_id": "texto",
+      "sequence_number": 1,
+      "occurred_at": "2026-08-12T14:00:00Z",
+      "event_type": "SessionStarted"
+    }
+
+- event_id: UUID único e inmutable del evento. Debe generarse una sola vez en
+  el móvil y conservarse durante todos los reintentos. El backend lo utiliza
+  como clave de idempotencia.
+- session_id: UUID estable de la sesión. Todos los eventos de una sesión deben
+  reutilizar exactamente el mismo valor.
+- device_id: identificador estable del dispositivo o instalación. Es String,
+  obligatorio y lo administra el cliente.
+- sequence_number: entero de 64 bits con signo. Lo administra el cliente. Debe
+  aumentar para los eventos generados por el dispositivo y servir para
+  desempatar eventos con el mismo occurred_at.
+- occurred_at: instante real en que ocurrió el evento, en formato RFC 3339. Se
+  recomienda enviarlo siempre en UTC con sufijo Z y conservar precisión de
+  segundos o superior.
+- event_type: discriminador exacto y sensible a mayúsculas/minúsculas. Solo se
+  aceptan los valores documentados en la sección siguiente.
+
+El servidor ordena los eventos primero por occurred_at y después por
+sequence_number. No debe usarse la posición dentro del arreglo como garantía de
+orden. El cliente debe mantener un reloj y una secuencia coherentes.
+
+Los UUID de sesión, evento y segmento deben generarse localmente para soportar
+el funcionamiento offline-first. No se deben regenerar al reintentar.
+
+
+4. TIPOS DE EVENTO Y PAYLOADS
+============================
+
+4.1 Iniciar una sesión. Esta sesión hace referencia solo a trackingservice. No es el login de usuario
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 1,
+      "occurred_at": "2026-08-12T14:00:00Z",
+      "event_type": "SessionStarted",
+      "capture_mode": "LIVE",
+      "teaching_context_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    }
+
+SessionStarted debe ser el primer evento cronológico de una sesión nueva. La
+sesión se crea implícitamente; no existe un endpoint separado para crearla.
+capture_mode acepta LIVE o RETROSPECTIVE. Si se omite se utiliza LIVE para
+compatibilidad. El valor pertenece a la sesión y no puede cambiarse después.
+
+El flujo RETROSPECTIVE utiliza este mismo contrato de SessionStarted: no existe
+una ruta ni un payload alternativo para contextos históricos. El cliente debe
+enviar teaching_context_id y un occurred_at comprendido dentro del periodo
+académico de ese contexto.
+
+teaching_context_id es obligatorio y debe corresponder a uno de los contextos
+asignados al docente autenticado. El contexto queda almacenado de forma
+inmutable en la sesión; los eventos posteriores no deben repetirlo. El
+occurred_at de SessionStarted debe estar dentro del periodo académico del
+contexto, incluidos sus límites.
+
+Para obtener el contexto antes de iniciar la sesión, usar:
+
+    GET /users/me/teaching-contexts
+
+El backend acepta la sincronización tardía si el contexto, periodo, curso o
+grupo fueron inactivados después de generar el evento, siempre que el contexto
+exista, pertenezca al docente y occurred_at esté dentro del periodo.
+
+
+4.2 Iniciar o cambiar la actividad activa
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 2,
+      "occurred_at": "2026-08-12T14:05:00Z",
+      "event_type": "ActivityStarted",
+      "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+      "activity_definition_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+    }
+
+- segment_id: UUID nuevo para el segmento que comienza.
+- activity_definition_id: UUID de una actividad obtenida mediante la consulta
+  contextual GET /activity-definitions?teaching_context_id=<UUID>.
+
+El backend valida que la actividad haya estado asignada al periodo y grupo del
+contexto de la sesión. Una disponibilidad existente pero actualmente inactiva
+se acepta para sincronización offline tardía; una actividad que nunca estuvo
+disponible en ese contexto se rechaza.
+
+La sesión debe estar activa. Si ya había un segmento abierto, este se cierra en
+occurred_at y se crea el nuevo segmento.
+
+
+4.3 Pausar una sesión
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 3,
+      "occurred_at": "2026-08-12T14:30:00Z",
+      "event_type": "SessionPaused"
+    }
+
+Si existe un segmento activo, se cierra en occurred_at.
+
+
+4.4 Reanudar una sesión
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 4,
+      "occurred_at": "2026-08-12T14:40:00Z",
+      "event_type": "SessionResumed",
+      "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc2",
+      "activity_definition_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+    }
+
+- segment_id: UUID nuevo y obligatorio para el segmento reanudado.
+- activity_definition_id: UUID o null. Si se envía null, el backend reutiliza
+  la actividad del último segmento. Esto solo funciona si existe un segmento
+  anterior; de lo contrario el evento será inválido.
+
+
+4.5 Completar una sesión
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 5,
+      "occurred_at": "2026-08-12T15:00:00Z",
+      "event_type": "SessionCompleted"
+    }
+
+Si existe un segmento activo, se cierra en occurred_at. La sesión queda
+completada y no debe recibir nuevas transiciones en vivo.
+
+
+4.6 Crear o editar manualmente un segmento
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 6,
+      "occurred_at": "2026-08-12T16:00:00Z",
+      "event_type": "ActivityEdited",
+      "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+      "activity_definition_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      "started_at": "2026-08-12T14:00:00Z",
+      "ended_at": "2026-08-12T14:30:00Z",
+      "notes": "Preparación de material"
+    }
+
+- segment_id: UUID del segmento que se editará. Si no existe, el backend crea
+  un segmento cerrado con ese UUID.
+- activity_definition_id: UUID de una actividad existente.
+- started_at y ended_at: rango del segmento en RFC 3339. started_at debe ser
+  estrictamente anterior a ended_at.
+- notes: String o null. Es opcional; puede omitirse o enviarse como null cuando
+  no existan observaciones.
+
+Los segmentos de una misma sesión no pueden superponerse. Para dividir una
+sesión en dos actividades, enviar dos ActivityEdited con rangos contiguos,
+segment_id diferentes y sin solapamiento.
+
+
+4.7 Eliminar un segmento
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 7,
+      "occurred_at": "2026-08-12T16:05:00Z",
+      "event_type": "ActivityDeleted",
+      "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1"
+    }
+
+El segment_id debe existir dentro de la sesión.
+
+
+4.8 Editar manualmente el rango de una sesión
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 8,
+      "occurred_at": "2026-08-12T16:10:00Z",
+      "event_type": "SessionEdited",
+      "started_at": "2026-08-12T14:00:00Z",
+      "ended_at": "2026-08-12T15:00:00Z"
+    }
+
+started_at debe ser anterior a ended_at. Todos los segmentos existentes deben
+estar cerrados y completamente contenidos dentro del nuevo rango de sesión.
+
+
+4.9 Cancelar o descartar una sesión sincronizada
+
+    {
+      "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9",
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "device_id": "mobile-installation-01",
+      "sequence_number": 9,
+      "occurred_at": "2026-08-12T14:20:00Z",
+      "event_type": "SessionCancelled",
+      "reason": "Sesión de prueba"
+    }
+
+SessionCancelled se admite para sesiones Started o Paused. Cierra el segmento
+activo, establece ended_at y conserva eventos y segmentos como historial. No
+puede aplicarse a una sesión Completed. reason es opcional y se conserva en el
+payload histórico del evento. Si la sesión nunca fue sincronizada, el cliente
+puede descartarla únicamente de su almacenamiento local.
+
+
+5. EJEMPLO DE UN BATCH COMPLETO
+==============================
+
+    {
+      "events": [
+        {
+          "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+          "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "device_id": "mobile-installation-01",
+          "sequence_number": 1,
+          "occurred_at": "2026-08-12T14:00:00Z",
+          "event_type": "SessionStarted",
+          "capture_mode": "LIVE",
+          "teaching_context_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+        },
+        {
+          "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+          "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "device_id": "mobile-installation-01",
+          "sequence_number": 2,
+          "occurred_at": "2026-08-12T14:00:01Z",
+          "event_type": "ActivityStarted",
+          "segment_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+          "activity_definition_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        },
+        {
+          "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5",
+          "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "device_id": "mobile-installation-01",
+          "sequence_number": 3,
+          "occurred_at": "2026-08-12T15:00:00Z",
+          "event_type": "SessionCompleted"
+        }
+      ]
+    }
+
+
+6. RESPUESTA EXITOSA E IDEMPOTENCIA
+===================================
+
+Una petición procesada correctamente devuelve HTTP 200 y:
+
+    {
+      "accepted": [
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+      ],
+      "ignored": [
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+      ],
+      "rejected": [
+        {
+          "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+          "reason": "motivo"
+        }
+      ]
+    }
+
+- accepted: event_id persistidos en esta petición.
+- ignored: event_id que ya existían; se consideran procesados previamente y no
+  deben reenviarse.
+- rejected: eventos rechazados individualmente y su motivo.
+
+En la implementación actual, los errores de dominio normalmente producen un
+error HTTP para la petición completa en vez de llenar rejected. El cliente no
+debe marcar eventos como sincronizados únicamente porque recibió HTTP 200:
+debe comprobar que cada event_id enviado aparece en accepted o ignored.
+
+Algoritmo recomendado de confirmación:
+
+1. Guardar cada evento localmente con estado pendiente.
+2. Enviar un batch usando sus event_id originales.
+3. Si la respuesta es HTTP 200, marcar como sincronizados solamente los UUID
+   presentes en accepted o ignored.
+4. Mantener pendientes los UUID presentes en rejected o ausentes.
+5. Ante timeout, pérdida de red o error 5xx, reintentar con los mismos event_id.
+6. No crear UUID nuevos para un reintento.
+
+
+7. ERRORES HTTP
+===============
+
+- 200 OK: petición procesada; revisar accepted, ignored y rejected.
+- 201 Created: recurso creado correctamente.
+- 204 No Content: eliminación o cancelación completada.
+- 400 Bad Request: batch vacío o regla de dominio inválida, por ejemplo una
+  transición de estado incorrecta, rango inválido o segmentos superpuestos.
+- 401 Unauthorized: token ausente, inválido o expirado.
+- 403 Forbidden: permiso insuficiente o acceso a recursos de otro docente.
+- 404 Not Found: la sesión no existe y el primer evento nuevo de esa sesión no
+  es SessionStarted.
+- 409 Conflict: código duplicado, estado incompatible con la operación o un
+  recurso que tiene registros asociados.
+- 415 Unsupported Media Type: falta Content-Type: application/json o el tipo de
+  contenido no es aceptado por el extractor HTTP.
+- 422 Unprocessable Entity o 400 Bad Request: JSON con campos faltantes, tipos
+  incorrectos, UUID/fechas inválidos o event_type desconocido, según el tipo de
+  error de deserialización.
+- 500 Internal Server Error: fallo de persistencia o infraestructura.
+
+Los errores de aplicación, autenticación, validación de JSON/query/path y rutas
+inexistentes usan este formato:
+
+    {
+      "error": "descripción"
+    }
+
+El cliente debe tomar decisiones por el código HTTP; el texto de error es
+informativo y puede ampliarse sin cambiar el contrato.
+
+
+8. REGLAS OFFLINE-FIRST DEL CLIENTE
+===================================
+
+- Persistir localmente el evento antes de actualizar la interfaz como exitoso.
+- Conservar event_id, session_id, segment_id, device_id, sequence_number y
+  occurred_at originales durante toda la sincronización.
+- Mantener un contador de sequence_number persistente por dispositivo para que
+  no se reinicie al cerrar la aplicación.
+- Enviar el instante del evento, no el instante posterior de sincronización.
+- Procesar la respuesta por event_id, no por posición en el arreglo.
+- Permitir que un batch contenga varias sesiones del usuario autenticado.
+- No enviar un arreglo events vacío.
+- En una sesión nueva, garantizar que SessionStarted sea el primer evento al
+  ordenar por occurred_at y sequence_number.
+- Conservar localmente el teaching_context_id seleccionado para la sesión y
+  enviarlo solamente en SessionStarted.
+- Obtener las actividades mediante la consulta contextual antes de crear
+  ActivityStarted o ActivityEdited.
+- No suponer que el orden de llegada reemplaza occurred_at y sequence_number.
+- Enviar siempre HTTPS en producción.
+
+El backend no valida actualmente que sequence_number sea único o estrictamente
+consecutivo, ni que device_id tenga un formato concreto. Estas responsabilidades
+permanecen en el cliente y no deben omitirse por falta de validación del servidor.
+
+
+9. CORS Y CONFIGURACIÓN DEL DESPLIEGUE
+=====================================
+
+Una aplicación móvil nativa normalmente no está sujeta a CORS. Si el cliente se
+ejecuta como aplicación web o dentro de un WebView que aplica políticas de
+origen, su origen debe coincidir exactamente con CORS_ALLOWED_ORIGIN configurado
+en el backend. Se permiten GET, POST, PUT, PATCH y DELETE, además de las
+cabeceras Content-Type y Authorization.
+
+
+10. DATOS QUE EL MÓVIL DEBE RECIBIR DE OTRO SERVICIO O CONFIGURACIÓN
+===================================================================
+
+Antes de registrar eventos, el cliente necesita disponer de:
+
+- JWT vigente del usuario autenticado.
+- teaching_context_id seleccionado entre los contextos del docente.
+- activity_definition_id disponible para el periodo y grupo del contexto.
+- URL base del Activity Tracking Service para el ambiente actual.
+- Un device_id estable generado o recuperado localmente.
+
+Este servicio no realiza login ni emite tokens. La autenticación corresponde al
+servicio de identidad, pero el catálogo se consulta directamente mediante
+GET /activity-definitions.
+
+
+11. CONSULTA DE SESIONES
+=======================
+
+Teacher consulta únicamente sus sesiones; admin puede consultar todas.
+
+    GET /activity-sessions
+
+Filtros opcionales: state, academic_period_id, course_id, group_id,
+teaching_context_id, started_from, started_to, limit y offset. Los filtros se
+combinan con semántica AND. state acepta Started, Paused, Completed o Cancelled.
+Las fechas usan RFC 3339. limit acepta 1 a 100 y vale 20 por defecto; offset
+inicia en 0.
+
+    GET /activity-sessions/active
+
+Devuelve la sesión activa del docente autenticado o null.
+
+    GET /activity-sessions/{session_id}
+
+Devuelve detalle, segmentos e historial. Un docente no puede consultar sesiones
+de otro docente. El detalle incluye teaching_context_id y los objetos period,
+course y group asociados.
+
+
+12. CATÁLOGO DE ACTIVIDADES
+==========================
+
+Teacher y admin pueden consultar. El docente recibe únicamente definiciones
+activas, aunque envíe active=false.
+
+    GET /activity-definitions?active=true&search=PLANNING&limit=20&offset=0
+    GET /activity-definitions?teaching_context_id=<UUID>&category_id=<UUID>&search=&limit=20&offset=0
+    GET /activity-definitions/{id}
+
+La app móvil debe usar la consulta con teaching_context_id para seleccionar una
+actividad. Esta consulta verifica que el contexto pertenezca al docente, devuelve
+solamente actividades disponibles y activas para el periodo/grupo, permite
+filtrar por category_id y search, e incluye model y category en cada resultado.
+La respuesta contiene items, limit y offset.
+
+Sin teaching_context_id se conserva el listado administrativo general y no debe
+usarse como fuente de selección contextual en la app docente. El filtro por
+teaching_context_id ya está implementado; utilizar el listado general podría
+seleccionar una actividad que el backend rechace porque nunca estuvo disponible
+para el periodo y grupo de la sesión.
+
+Para sesiones retrospectivas se aplica el mismo catálogo contextual. Durante la
+sincronización, el backend acepta que el contexto o la disponibilidad estén
+actualmente inactivos, pero exige que existan y que la actividad haya sido
+asignada históricamente al periodo y grupo correspondientes.
+
+Solo admin puede administrar:
+
+    POST /activity-definitions
+    {
+      "code": "COURSE_PLANNING",
+      "name": "Planeación",
+      "description": null,
+      "category_id": "UUID"
+    }
+
+    PUT /activity-definitions/{id}
+    { "code": "COURSE_PLANNING", "name": "Planeación", "description": null }
+
+    PATCH /activity-definitions/{id}/status
+    { "active": false }
+
+    DELETE /activity-definitions/{id}
+
+code acepta letras mayúsculas, números, guion y guion bajo, tiene máximo 100
+caracteres y debe ser único. name es obligatorio y tiene máximo 255 caracteres.
+DELETE devuelve 409 si existen segmentos asociados.
+
+
+12.1 CONTEXTO ACADÉMICO DEL DOCENTE
+===================================
+
+    GET /users/me/teaching-contexts
+
+Requiere permiso teacher. Solo devuelve contextos seleccionables actualmente:
+contexto, periodo, curso y grupo activos, con periodo vigente según la fecha del
+servidor. La respuesta tiene esta forma:
+
+    {
+      "contexts": [
+        {
+          "id": "UUID",
+          "period": {
+            "id": "UUID",
+            "code": "2026A",
+            "label": "Primer periodo 2026",
+            "start_date": "2026-01-01",
+            "end_date": "2026-06-30"
+          },
+          "course": {
+            "id": "UUID",
+            "code": "PROG_I",
+            "name": "Programación I"
+          },
+          "group": {
+            "id": "UUID",
+            "code": "A",
+            "name": "Grupo A"
+          }
+        }
+      ]
+    }
+
+Flujo esperado en el móvil:
+
+1. Consultar los contextos del docente.
+2. Seleccionar periodo/curso/grupo mediante el contexto retornado.
+3. Consultar actividades con ese teaching_context_id.
+4. Guardar el contexto con la sesión local.
+5. Enviar el contexto dentro de SessionStarted.
+
+
+12.2 JERARQUÍA PEDAGÓGICA
+=========================
+
+El catálogo implementa la jerarquía:
+
+    modelo pedagógico -> categoría -> actividad
+
+Rutas de consulta disponibles para teacher y admin:
+
+    GET /pedagogical-models?active=true&limit=20&offset=0
+    GET /activity-categories?model_id=<UUID>&active=true&limit=20&offset=0
+
+GET /activity-categories requiere model_id. Para el flujo principal de selección
+de actividad, la consulta contextual ya devuelve model y category dentro de cada
+item. Estas rutas pueden utilizarse si la interfaz necesita construir filtros o
+vistas jerárquicas antes de mostrar las actividades.
+
+
+13. ONBOARDING DEL DOCENTE
+==========================
+
+Requiere permiso teacher y siempre usa el UUID de sub.
+
+    GET /users/me/onboarding
+
+Si el registro no existe, el backend lo crea como Pending.
+
+    PATCH /users/me/onboarding
+    { "status": "Completed" }
+
+La operación es idempotente, establece completed_at y no permite volver a
+Pending. teacher_id no debe enviarse.
+
+
+14. SUGERENCIAS DE ACTIVIDADES
+==============================
+
+Crear como docente:
+
+    POST /activity-suggestions
+    {
+      "teaching_context_id": "UUID",
+      "category_id": "UUID",
+      "proposed_name": "Nueva actividad",
+      "proposed_description": "Descripción opcional"
+    }
+
+teaching_context_id y category_id son obligatorios. El contexto debe pertenecer
+al docente y estar actualmente seleccionable al crear la sugerencia. La
+categoría debe pertenecer a un modelo activo. La sugerencia queda asociada al
+modelo y categoría seleccionados.
+
+Consultar:
+
+    GET /activity-suggestions
+    GET /activity-suggestions/{id}
+
+Filtros: status, created_from, created_to, limit y offset. Admin también puede
+usar teacher_id. El docente siempre queda limitado a sus registros. El orden es
+created_at DESC.
+
+Editar mientras permanezca Pending:
+
+    PATCH /activity-suggestions/{id}
+    { "proposed_name": "Nombre ajustado", "proposed_description": null }
+
+Eliminar o cancelar:
+
+    DELETE /activity-suggestions/{id}
+
+- Pending se elimina físicamente.
+- Approved pasa a Cancelled y elimina la definición creada si no tiene
+  segmentos asociados.
+- Si existen segmentos devuelve 409 y no modifica ningún registro.
+- Rejected y Cancelled permanecen como historial y no pueden eliminarse.
+
+Solo admin puede revisar mediante PATCH /activity-suggestions/{id}/review.
+
+Aprobar:
+
+    {
+      "status": "Approved",
+      "review_comment": "Aprobada",
+      "code": "NEW_ACTIVITY",
+      "name": "Nueva actividad",
+      "description": null
+    }
+
+Rechazar:
+
+    { "status": "Rejected", "review_comment": "Motivo obligatorio" }
+
+La aprobación y la creación de activity_definitions son transaccionales.
+
+
+15. FORMAS DE RESPUESTA
+=======================
+
+Las fechas se devuelven como RFC 3339 y los identificadores como UUID String.
+
+Resumen de sesión:
+
+    {
+      "id": "UUID",
+      "teaching_context_id": "UUID",
+      "state": "Completed",
+      "capture_mode": "LIVE",
+      "started_at": "2026-08-12T14:00:00Z",
+      "ended_at": "2026-08-12T15:00:00Z",
+      "total_duration_seconds": 3600,
+      "segment_count": 2
+    }
+
+El detalle agrega teacher_id, teaching_context_id, period, course, group,
+version, created_at, updated_at, segments y events. Cada segmento contiene id,
+activity_definition_id, activity_name, started_at, ended_at y notes. Cada evento
+contiene id, device_id, sequence_number, event_type, occurred_at y payload.
+
+Definición de actividad:
+
+    {
+      "id": "UUID",
+      "code": "COURSE_PLANNING",
+      "name": "Planeación",
+      "description": null,
+      "active": true,
+      "created_at": "RFC3339",
+      "updated_at": "RFC3339"
+    }
+
+Onboarding:
+
+    {
+      "teacher_id": "UUID",
+      "status": "Pending",
+      "completed_at": null,
+      "created_at": "RFC3339",
+      "updated_at": "RFC3339"
+    }
+
+Sugerencia:
+
+    {
+      "id": "UUID",
+      "teacher_id": "UUID",
+      "teaching_context_id": "UUID",
+      "category": { "id": "UUID", "code": "DESIGN", "name": "Diseño" },
+      "model": { "id": "UUID", "code": "ADDIE", "name": "ADDIE" },
+      "proposed_name": "Nueva actividad",
+      "proposed_description": null,
+      "status": "Pending",
+      "review_comment": null,
+      "reviewed_at": null,
+      "reviewed_by": null,
+      "created_activity_definition_id": null,
+      "created_at": "RFC3339",
+      "updated_at": "RFC3339"
+    }
+
+Los endpoints de listado devuelven arreglos JSON directos. No existe un objeto
+envolvente con total o next_page; el cliente controla limit y offset. La
+consulta contextual de actividades es la excepción: responde con items, limit
+y offset.
+
+
+16. LIMITACIONES DEL CONTRATO ACTUAL
+===================================
+
+- No hay límite explícito de eventos por batch.
+- No hay versionado de la API en la ruta.
+- GET /health no verifica PostgreSQL.
+- El servicio valida JWT, pero no realiza login ni emite tokens.
+- GET /reports/effort todavía no está disponible; pertenece al Sprint 7
+  planificado y no debe integrarse aún en la app móvil.
