@@ -761,11 +761,13 @@ Archivos creados/modificados y finalidad:
 - teachLog/Presentation/Onboarding/OnboardingView.swift: textfield/select dinámicos,
   envío y reintento de confirmación sin reenviar dentro de la misma ejecución.
 - teachLog/Design/TeachLogTheme.swift: paleta de referencia integrada.
-- teachLog/Configuration/Debug.xcconfig: localhost y puertos 8080/8081/8082/8084,
-  formulario confirmado y ambiente Debug.
+- teachLog/Configuration/Debug.xcconfig: localhost predeterminado, override opcional
+  desde Debug.local.xcconfig y puertos 8080/8081/8082/8084. El archivo local se
+  ignora en Git para no versionar una IP privada que cambia entre redes.
 - teachLog/Configuration/Release.xcconfig: variables de producción aún pendientes;
   el validador impide tratarlas como URLs utilizables.
-- teachLog/Configuration/Info-Debug.plist: variables y excepción ATS solo localhost.
+- teachLog/Configuration/Info-Debug.plist: variables y permiso ATS limitado a
+  conexiones locales para soportar simulador y dispositivo físico en Debug.
 - teachLog/Configuration/Info-Release.plist: variables sin excepción ATS.
 - teachLog/Assets.xcassets/AppIcon.appiconset/Contents.json y AppIcon-1024.png:
   icono de referencia integrado; dimensiones 1024×1024, sin alfa.
@@ -804,13 +806,19 @@ Validación ejecutada:
 - plutil -lint: proyecto y ambos plist válidos. git diff --check correcto.
 - GET http://localhost:8082/health: HTTP 200 fuera del sandbox; confirma proceso
   HTTP de Tracking, no PostgreSQL ni endpoints autenticados.
+- Configuración para dispositivo físico: los servicios escuchan en todas las
+  interfaces y GET al puerto 8082 mediante la IP LAN respondió HTTP 200. El
+  Info.plist Debug compilado expandió las cuatro URLs y declaró acceso local.
+  APIConfigurationTests pasó (5 tests) y el build Debug para generic/platform=iOS
+  finalizó con BUILD SUCCEEDED sin firma.
 
 Pendientes de este incremento:
 - S00: fixtures/validación reales de Auth y Forms, D06/D07/D08/D10 según dependencia.
-- S01: ejecución en iOS 17 (solo runtime 26.5 disponible), revisión completa de
-  accesibilidad/modos y configuración de host LAN si se prueba en iPhone físico.
-  HTTP Debug se limita a localhost; cambiar a LAN requiere ajustar validación y
-  excepción ATS conjuntamente, además de variables, sin habilitar cargas globales.
+- S01: ejecución en iOS 17 (solo runtime 26.5 disponible) y revisión completa de
+  accesibilidad/modos. Para pruebas en iPhone físico, Debug.local.xcconfig usa la
+  IP LAN vigente del Mac. APIConfiguration limita HTTP a localhost, hosts Bonjour
+  .local y rangos IPv4 privados; ATS permite conexiones locales sin habilitar
+  cargas HTTP globales. El iPhone y el Mac deben compartir red.
 - S02: validar request refresh_token con Auth real, pruebas de logout durante
   refresh/solicitudes en vuelo y fallos de Keychain/transporte adicionales.
 - S03: login/envío real con cuenta de prueba; semántica de metadata Forms y

@@ -29,7 +29,9 @@ public struct APIConfiguration: Sendable {
                   let value = components.url else {
                 throw ConfigurationError.missingOrInvalidURL(key)
             }
-            guard scheme == "https" || (environment == "debug" && host == "localhost") else {
+            let isDebugLocalHost = environment == "debug"
+                && (host == "localhost" || host.hasSuffix(".local") || Self.isPrivateIPv4(host))
+            guard scheme == "https" || isDebugLocalHost else {
                 throw ConfigurationError.insecureURL(key)
             }
             return value
@@ -43,6 +45,17 @@ public struct APIConfiguration: Sendable {
             throw ConfigurationError.invalidOnboardingFormID
         }
         onboardingFormID = id
+    }
+
+    private static func isPrivateIPv4(_ host: String) -> Bool {
+        let components = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard components.count == 4 else { return false }
+        let octets = components.compactMap { UInt8($0) }
+        guard octets.count == components.count else { return false }
+        return octets[0] == 10
+            || (octets[0] == 172 && (16 ... 31).contains(octets[1]))
+            || (octets[0] == 192 && octets[1] == 168)
+            || (octets[0] == 169 && octets[1] == 254)
     }
 }
 

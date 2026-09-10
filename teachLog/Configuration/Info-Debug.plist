@@ -12,15 +12,11 @@
 	<string>$(FORMS_BASE_URL)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSExceptionDomains</key>
-		<dict>
-			<key>localhost</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-			</dict>
-		</dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>TeachLog se conecta a los servicios locales de desarrollo.</string>
 	<key>ONBOARDING_FORM_ID</key>
 	<string>$(ONBOARDING_FORM_ID)</string>
 	<key>TEACHLOG_ENVIRONMENT</key>

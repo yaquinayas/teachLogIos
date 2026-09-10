@@ -43,8 +43,22 @@ struct APIConfigurationTests {
     }
 
     @Test func debugHTTPIsLimitedToConfiguredATSHost() {
+        let bonjourConfiguration = try? APIConfiguration(values: values(host: "http://teachlog-dev.local:8080/"))
+        #expect(bonjourConfiguration?.authBaseURL.host == "teachlog-dev.local")
+
+        let lanConfiguration = try? APIConfiguration(values: values(host: "http://10.0.0.1:8080/"))
+        #expect(lanConfiguration?.authBaseURL.host == "10.0.0.1")
+
         #expect(throws: ConfigurationError.insecureURL("AUTH_BASE_URL")) {
             try APIConfiguration(values: values(host: "http://example.com/"))
+        }
+
+        #expect(throws: ConfigurationError.insecureURL("AUTH_BASE_URL")) {
+            try APIConfiguration(values: values(host: "http://8.8.8.8:8080/"))
+        }
+
+        #expect(throws: ConfigurationError.insecureURL("AUTH_BASE_URL")) {
+            try APIConfiguration(values: values(host: "http://192.invalid.168.1.5:8080/"))
         }
     }
 }
