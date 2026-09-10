@@ -12,10 +12,12 @@ public enum SessionEditDraftError: Error, Equatable {
     case preparationNotConfirmed
 }
 
-/// Fixed-range historical editing. Unclassified periods exist only in this draft;
+/// Historical editing. Unclassified periods exist only in this draft;
 /// they are not persisted as activity segments with a missing activity.
 public struct SessionEditDraft: Sendable {
     public let original: ActivitySession
+    public private(set) var startedAt: Date
+    public private(set) var endedAt: Date
     public private(set) var periods: [DraftActivityPeriod]
 
     public init(session: ActivitySession) throws {
@@ -44,7 +46,37 @@ public struct SessionEditDraft: Sendable {
         }
         if cursor < end { result.append(.init(id: UUID(), activity: nil, startedAt: cursor, endedAt: end)) }
         original = session
+        startedAt = session.startedAt; endedAt = end
         periods = result.sorted { $0.startedAt < $1.startedAt }
+    }
+
+    /// Changes only draft bounds and unclassified edges. Classified periods and
+    /// pauses must fit unchanged. Persistence/event preparation remain separate.
+    public mutating func changeRange(startedAt start: Date, endedAt end: Date) throws {
+        let classified = periods.filter { $0.activity != nil }
+        try SessionEditValidator.validate(startedAt: start, endedAt: end,
+            periods: classified, pauses: original.pauses, requiresCompleteClassification: false)
+        var candidate: [DraftActivityPeriod] = []
+        for period in periods {
+            if period.activity != nil { candidate.append(period); continue }
+            let begin = max(period.startedAt, start), finish = min(period.endedAt, end)
+            if begin < finish {
+                candidate.append(.init(id: period.id, activity: nil, startedAt: begin, endedAt: finish))
+            }
+        }
+        let occupied = (candidate.map { (start: $0.startedAt, end: $0.endedAt) }
+            + original.pauses.compactMap { pause in pause.endedAt.map { (start: pause.startedAt, end: $0) } })
+            .sorted { $0.start < $1.start }
+        var cursor = start
+        for interval in occupied {
+            if cursor < interval.start {
+                candidate.append(.init(id: UUID(), activity: nil, startedAt: cursor, endedAt: interval.start))
+            }
+            cursor = interval.end
+        }
+        if cursor < end { candidate.append(.init(id: UUID(), activity: nil, startedAt: cursor, endedAt: end)) }
+        startedAt = start; endedAt = end
+        periods = candidate.sorted { $0.startedAt < $1.startedAt }
     }
 
     public func distribution(periodID: UUID) throws -> PeriodDistributionDraft {
@@ -77,8 +109,7 @@ public struct SessionEditDraft: Sendable {
         let replacement = try distribution.confirmedPeriods()
         var candidate = periods
         candidate.replaceSubrange(index...index, with: replacement)
-        guard let end = original.endedAt else { throw SessionEditDraftError.sessionNotCompleted }
-        try SessionEditValidator.validate(startedAt: original.startedAt, endedAt: end,
+        try SessionEditValidator.validate(startedAt: startedAt, endedAt: endedAt,
             periods: candidate, pauses: original.pauses, requiresCompleteClassification: false)
         periods = candidate
     }

@@ -14,6 +14,45 @@ struct SessionEditDraftTests {
             teachingContextId: UUID(), teachingContext: nil)
     }
 
+    @Test func rangeChangePreservesClassificationAndCreatesOnlyUnclassifiedEdges() throws {
+        let original = session()
+        var draft = try SessionEditDraft(session: original)
+        let classified = draft.periods.filter { $0.activity != nil }
+        try draft.changeRange(startedAt: date(-10), endedAt: date(120))
+        #expect(draft.startedAt == date(-10) && draft.endedAt == date(120))
+        #expect(draft.periods.filter { $0.activity != nil } == classified)
+        #expect(draft.periods.first?.activity == nil && draft.periods.last?.activity == nil)
+        #expect(draft.original == original)
+        var distribution = try draft.distribution(periodID: draft.periods.last!.id)
+        distribution.assignLastActivity(activity)
+        try draft.confirm(distribution)
+        #expect(draft.periods.last?.endedAt == date(120))
+    }
+
+    @Test func rangeTrimRejectsClippingAndLeavesDraftUnchanged() throws {
+        var draft = try SessionEditDraft(session: session())
+        try draft.changeRange(startedAt: date(10), endedAt: date(60))
+        let periods = draft.periods
+        #expect(draft.periods.first?.startedAt == date(10))
+        #expect(throws: DraftValidationError.periodOutsideSession) {
+            try draft.changeRange(startedAt: date(11), endedAt: date(60))
+        }
+        #expect(throws: DraftValidationError.pauseOutsideSession) {
+            try draft.changeRange(startedAt: date(10), endedAt: date(59))
+        }
+        #expect(draft.periods == periods)
+        #expect(draft.startedAt == date(10) && draft.endedAt == date(60))
+    }
+
+    @Test func rangeChangeInvalidatesDistributionOfTrimmedGap() throws {
+        var draft = try SessionEditDraft(session: session())
+        var distribution = try draft.distribution(periodID: draft.periods[0].id)
+        distribution.assignLastActivity(activity)
+        try draft.changeRange(startedAt: date(5), endedAt: date(100))
+        #expect(throws: SessionEditDraftError.staleDistribution) { try draft.confirm(distribution) }
+        #expect(draft.periods[0].activity == nil)
+    }
+
     @Test func fillsOnlyActiveGapsAndPreservesHistoricalIdentity() throws {
         let original = session()
         let draft = try SessionEditDraft(session: original)

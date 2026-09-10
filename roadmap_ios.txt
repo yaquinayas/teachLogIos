@@ -1787,3 +1787,18 @@ HITO S07/S08 — SERVICIO DE CONFLICTOS LOCAL/REMOTO
    comprobación es previa, no una garantía contra cambios remotos concurrentes.
 ✅ porDefinirIos.txt creado por solicitud del usuario: HealthKit al final;
    detalla las correspondencias contractuales pendientes sin habilitar envíos.
+
+HITO S07 — LÍMITES EDITABLES EN EL BORRADOR DE DOMINIO
+✅ teachLog/Domain/SessionEditDraft.swift: startedAt/endedAt propios del borrador
+   y changeRange transaccional en memoria. Amplía con periodos sin clasificar y
+   recorta solo bordes no clasificados. Conserva original, actividades, pausas e
+   identidades de periodos conservados. Confirmar distribución usa el rango actual.
+✅ teachLogTests/SessionEditDraftTests.swift: ampliación/clasificación nueva,
+   recorte permitido, rechazo sin mutación al cortar actividad/pausa y detección
+   de distribución obsoleta tras recortar el mismo periodo.
+✅ Suite completa: 123 pruebas/26 suites, compilación Debug y git diff --check
+   correctos. Log: /private/tmp/teachlog-draft-range-tests.log.
+[ ] El cambio de límites aún no está expuesto en UI. La persistencia y el plan
+   actuales siguen exigiendo cobertura del rango original: falta integrar los
+   límites nuevos, SessionEdited y comprobación de conflictos antes del guardado.
+   No se repitieron UI, Release ni backend en este incremento de dominio.
