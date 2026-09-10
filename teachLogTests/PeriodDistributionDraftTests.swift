@@ -7,14 +7,14 @@ struct PeriodDistributionDraftTests {
     private let second = ActivityReference(id: UUID(), name: "Evaluación")
     private func date(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds) }
     private func source(classified: Bool = true) -> DraftActivityPeriod {
-        .init(id: UUID(), activity: classified ? first : nil, startedAt: date(0), endedAt: date(100))
+        .init(id: UUID(), activity: classified ? first : nil, startedAt: date(0), endedAt: date(600))
     }
 
     @Test func splitsContiguouslyAndPreservesOriginalIdentity() throws {
         let original = source()
         var draft = try PeriodDistributionDraft(period: original)
-        try draft.reduceLast(endingAt: date(40))
-        #expect(draft.remainingDuration == 60)
+        try draft.reduceLast(endingAt: date(240))
+        #expect(draft.remainingDuration == 360)
         #expect(throws: DraftValidationError.unclassifiedTime) { try draft.confirmedPeriods() }
         try draft.append(activity: second)
         let result = try draft.confirmedPeriods()
@@ -30,16 +30,16 @@ struct PeriodDistributionDraftTests {
 
     @Test func removingLastRestoresAllRemainingTimeAndUnlocksPredecessor() throws {
         var draft = try PeriodDistributionDraft(period: source())
-        try draft.reduceLast(endingAt: date(30))
+        try draft.reduceLast(endingAt: date(180))
         try draft.append(activity: second)
-        try draft.reduceLast(endingAt: date(60))
+        try draft.reduceLast(endingAt: date(360))
         try draft.append(activity: first)
-        try draft.reduceLast(endingAt: date(80))
+        try draft.reduceLast(endingAt: date(480))
         let firstPeriod = draft.periods[0], secondID = draft.periods[1].id
         try draft.removeLast()
         #expect(draft.periods[0] == firstPeriod)
         #expect(draft.periods[1].id == secondID)
-        #expect(draft.periods[1].endedAt == date(100))
+        #expect(draft.periods[1].endedAt == date(600))
         try draft.removeLast()
         #expect(try draft.confirmedPeriods() == [draft.original])
     }
@@ -57,7 +57,7 @@ struct PeriodDistributionDraftTests {
         let before = draft.periods
         #expect(throws: PeriodDistributionError.noRemainingTime) { try draft.append(activity: second) }
         #expect(throws: PeriodDistributionError.cannotRemoveOnlyPeriod) { try draft.removeLast() }
-        for end in [Double.nan, .infinity, -1, 0, 101] {
+        for end in [Double.nan, .infinity, -1, 0, 601] {
             #expect(throws: DraftValidationError.invalidPeriodRange) { try draft.reduceLast(endingAt: date(end)) }
         }
         #expect(draft.periods == before)
@@ -66,7 +66,7 @@ struct PeriodDistributionDraftTests {
     @Test func cancellingWorkingCopyDoesNotChangeParentDraft() throws {
         let parent = try PeriodDistributionDraft(period: source())
         var workingCopy = parent
-        try workingCopy.reduceLast(endingAt: date(50))
+        try workingCopy.reduceLast(endingAt: date(300))
         try workingCopy.append(activity: second)
         #expect(parent.periods == [parent.original])
         #expect(try parent.confirmedPeriods() == [parent.original])
@@ -75,11 +75,23 @@ struct PeriodDistributionDraftTests {
 
     @Test func onlyLastActivityCanBeReassigned() throws {
         var draft = try PeriodDistributionDraft(period: source())
-        try draft.reduceLast(endingAt: date(50))
+        try draft.reduceLast(endingAt: date(300))
         try draft.append(activity: first)
         let locked = draft.periods[0]
         draft.assignLastActivity(second)
         #expect(draft.periods[0] == locked)
         #expect(draft.periods[1].activity == second)
+    }
+
+    @Test func splitRequiresAtLeastOneMinuteForEachActivity() throws {
+        var draft = try PeriodDistributionDraft(period: source())
+        #expect(throws: PeriodDistributionError.minimumSplitDuration) {
+            try draft.reduceLast(endingAt: date(59))
+        }
+        #expect(throws: PeriodDistributionError.minimumSplitDuration) {
+            try draft.reduceLast(endingAt: date(541))
+        }
+        try draft.reduceLast(endingAt: date(60))
+        #expect(draft.remainingDuration == 540)
     }
 }

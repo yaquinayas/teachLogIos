@@ -43,18 +43,6 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.buttons["editor.close"], in: app)
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
     }
-    @MainActor private func splitFirstPeriod(_ app: XCUIApplication, confirm: Bool) {
-        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
-        tap(app.textFields["distribution.minutes"], in: app)
-        app.textFields["distribution.minutes"].typeText("0.01")
-        tap(app.buttons["distribution.reduce"], in: app)
-        tap(app.buttons["distribution.add"], in: app)
-        tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, in: app)
-        if confirm { tap(app.buttons["distribution.confirm"], in: app) }
-        else { tap(app.buttons["distribution.cancel"], in: app) }
-        XCTAssertTrue(app.navigationBars["Editar sesión"].waitForExistence(timeout: 10))
-    }
-
     @MainActor func testDraftSurvivesOfflineRelaunchAndSaves() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -71,24 +59,20 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.alerts.buttons["Finalizar sesión"].firstMatch, in: app)
         XCTAssertTrue(app.staticTexts["home.notice"].waitForExistence(timeout: 10))
         openEditor(app)
-        tap(app.buttons["editor.range"], in: app)
-        XCTAssertTrue(app.navigationBars["Cambiar horario"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.datePickers["editor.start.date"].exists)
-        XCTAssertTrue(app.datePickers["editor.start.time"].exists)
-        XCTAssertTrue(app.datePickers["editor.end.date"].exists)
-        XCTAssertTrue(app.datePickers["editor.end.time"].exists)
-        let rangeScreenshot = XCTAttachment(screenshot: app.screenshot())
-        rangeScreenshot.name = "Range editor"
-        rangeScreenshot.lifetime = .keepAlways
-        add(rangeScreenshot)
-        app.navigationBars["Cambiar horario"].buttons["Cancelar"].tap()
-        splitFirstPeriod(app, confirm: false)
+        XCTAssertFalse(app.buttons["editor.range"].exists)
+        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
+        let minutes = app.textFields["distribution.minutes"]
+        tap(minutes, in: app)
+        minutes.typeText("1")
+        tap(app.buttons["distribution.select"], in: app)
+        tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, in: app)
+        XCTAssertEqual(minutes.value as? String, "1")
+        tap(app.buttons["distribution.confirm"], in: app)
+        XCTAssertTrue(app.navigationBars["Editar sesión"].waitForExistence(timeout: 10))
         let periods = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'"))
         XCTAssertEqual(periods.count, 1)
-        splitFirstPeriod(app, confirm: true)
-        XCTAssertEqual(periods.count, 2)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Editor draft with two activities"
+        screenshot.name = "Editor draft with reassigned activity"
         screenshot.lifetime = .keepAlways
         add(screenshot)
         tap(app.buttons["editor.close"], in: app)
@@ -96,7 +80,8 @@ final class TimeEditorUITests: XCTestCase {
         app.launchArguments.append("--ui-test-offline")
         app.launch()
         openEditor(app)
-        XCTAssertEqual(periods.count, 2)
+        XCTAssertEqual(periods.count, 1)
+        XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].exists)
         tap(app.buttons["editor.save"], in: app)
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].waitForExistence(timeout: 10))
@@ -104,13 +89,15 @@ final class TimeEditorUITests: XCTestCase {
         app.terminate()
         app.launchArguments.removeAll { $0 == "--ui-test-offline" }
         app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Historial"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Historial"].tap()
         XCTAssertTrue(app.staticTexts["Sincronizada"].waitForExistence(timeout: 15))
         openEditor(app)
-        XCTAssertEqual(periods.count, 2)
+        XCTAssertEqual(periods.count, 1)
         XCTAssertFalse(app.buttons["editor.save"].isEnabled)
         tap(app.buttons["editor.discard"], in: app)
         tap(app.alerts.buttons["Cancelar"].firstMatch, in: app)
-        XCTAssertEqual(periods.count, 2)
+        XCTAssertEqual(periods.count, 1)
         tap(app.buttons["editor.discard"], in: app)
         tap(app.alerts.buttons["Descartar"].firstMatch, in: app)
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))

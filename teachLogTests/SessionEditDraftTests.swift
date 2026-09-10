@@ -3,7 +3,7 @@ import Testing
 @testable import teachLog
 
 struct SessionEditDraftTests {
-    private func date(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds) }
+    private func date(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds * 10) }
     private let activity = ActivityReference(id: UUID(), name: "Preparación")
     private func session(classified: Bool = true, state: SessionState = .completed,
                          pauseStart: Double = 40, pauseEnd: Double = 60) -> ActivitySession {

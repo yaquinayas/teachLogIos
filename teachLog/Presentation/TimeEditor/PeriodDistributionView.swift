@@ -36,10 +36,15 @@ struct PeriodDistributionView: View {
                     TextField("Duración en minutos", text: $minutes)
                         .keyboardType(.decimalPad).focused($minutesFocused).accessibilityIdentifier("distribution.minutes")
                     Button("Aplicar duración") { reduce() }.accessibilityIdentifier("distribution.reduce")
+                        .disabled(!draft.canSplitLast)
                     Text("Solo puedes reducir o reasignar la última actividad. El tiempo restante se asigna al agregar otra.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    if !draft.canSplitLast {
+                        Text("Se requieren al menos 2 minutos para dividir: 1 minuto para cada actividad.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
-                if draft.remainingDuration > 0 {
+                if draft.remainingDuration >= 60 {
                     Section {
                         Text("Tiempo restante: \(draft.remainingDuration / 60, format: .number.precision(.fractionLength(0...2))) min")
                         Button("Agregar actividad") { openPicker(adding: true) }.accessibilityIdentifier("distribution.add")
@@ -72,8 +77,13 @@ struct PeriodDistributionView: View {
                 ActivityPickerView(model: picker) { activity in
                     do {
                         let reference = ActivityReference(id: activity.id, name: activity.name)
-                        if adding { try draft.append(activity: reference) } else { draft.assignLastActivity(reference) }
-                        minutes = ""; error = nil
+                        if adding {
+                            try draft.append(activity: reference)
+                            minutes = ""
+                        } else {
+                            draft.assignLastActivity(reference)
+                        }
+                        error = nil
                         return nil
                     } catch { return sessionEditMessage(error) }
                 }
@@ -94,6 +104,8 @@ struct PeriodDistributionView: View {
         do {
             try draft.reduceLast(endingAt: last.startedAt.addingTimeInterval(value * 60))
             minutes = ""; minutesFocused = false; error = nil
+        } catch PeriodDistributionError.minimumSplitDuration {
+            self.error = "Cada actividad debe conservar al menos 1 minuto."
         } catch { self.error = "La duración debe ser positiva y no superar la duración actual de la última actividad." }
     }
 }

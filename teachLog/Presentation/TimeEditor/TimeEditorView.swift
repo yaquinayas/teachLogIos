@@ -4,9 +4,6 @@ struct TimeEditorView: View {
     @Bindable var model: TimeEditorViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDiscard = false
-    @State private var rangeStart = Date()
-    @State private var rangeEnd = Date()
-    @State private var editingRange = false
 
     var body: some View {
         NavigationStack {
@@ -32,9 +29,6 @@ struct TimeEditorView: View {
                         if let context = draft.original.teachingContext {
                             Text("\(context.course.name) · \(context.group.name)")
                         }
-                        Button("Cambiar horario") {
-                            rangeStart = draft.startedAt; rangeEnd = draft.endedAt; editingRange = true
-                        }.accessibilityIdentifier("editor.range")
                         Text("Las pausas se conservan. Selecciona un periodo para distribuir sus actividades.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
@@ -79,25 +73,6 @@ struct TimeEditorView: View {
             .task { await model.load() }
             .sheet(item: $model.distribution) { selection in
                 PeriodDistributionView(selection: selection, activityNames: model.activityNames, makePicker: model.makePicker, onConfirm: model.confirm)
-            }
-            .sheet(isPresented: $editingRange) {
-                NavigationStack {
-                    Form {
-                        DateAndTimeInput(label: "inicio", selection: $rangeStart, upperBound: Date(), identifier: "editor.start")
-                        DateAndTimeInput(label: "fin", selection: $rangeEnd, upperBound: Date(), identifier: "editor.end")
-                        Text("Zona horaria: \(TimeZone.current.identifier)").font(.footnote)
-                        Text("No se recortan actividades ni pausas. Sin conexión se validan los conflictos locales; la revisión remota queda pendiente.")
-                    }
-                    .navigationTitle("Cambiar horario")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { editingRange = false } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Aplicar") {
-                                Task { await model.changeRange(startedAt: rangeStart, endedAt: rangeEnd); editingRange = false }
-                            }.disabled(model.isBusy)
-                        }
-                    }
-                }.interactiveDismissDisabled(model.isBusy)
             }
             .alert("¿Descartar el borrador?", isPresented: $confirmDiscard) {
                 Button("Cancelar", role: .cancel) {}

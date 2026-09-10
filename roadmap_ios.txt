@@ -1955,3 +1955,16 @@ HITO HOME — COMPLETAR SESIONES PENDIENTES — 2026-09-10
    editor; al cerrarlo, Home recarga su estado.
 ✅ Validación: 4 pruebas de HomeViewModel correctas en iPhone 17 Simulator;
    compilación Debug incluida y `git diff --check` sin errores.
+
+DECISIÓN UX — EDICIÓN DE SESIÓN Y DISTRIBUCIÓN MÍNIMA — 2026-09-10
+Estado: RESUELTA por el usuario.
+- Inicio y fin de una sesión no son editables. La vista del editor conserva esos
+  valores como información y elimina la acción “Cambiar horario”. Esta decisión
+  sustituye la corrección de rango documentada anteriormente para la UI.
+- Dividir un periodo requiere al menos 2 minutos disponibles. Cada parte debe
+  conservar como mínimo 1 minuto; la validación se aplica también en dominio.
+- Seleccionar o reasignar la actividad actual conserva los minutos digitados.
+  El campo solo se limpia después de agregar efectivamente una nueva actividad.
+- Validación: suite unitaria completa correcta y flujo UI del editor correcto en
+  iPhone 17 Simulator, incluyendo ausencia de cambio de horario, selección de
+  actividad, conservación del minuto digitado, persistencia y sincronización.

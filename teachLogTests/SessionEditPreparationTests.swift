@@ -13,10 +13,10 @@ import Testing
     }
     private func seed(_ repository: SwiftDataTrackingRepository) async throws -> SessionEditDraft {
         let live = try await repository.start(teacherID: teacher, contextID: UUID(), activity: .init(id: UUID(), name: "Preparación"), at: start)
-        let completed = try await repository.apply(.sessionCompleted, sessionID: live.id, teacherID: teacher, at: start.addingTimeInterval(100))
+        let completed = try await repository.apply(.sessionCompleted, sessionID: live.id, teacherID: teacher, at: start.addingTimeInterval(600))
         var draft = try SessionEditDraft(session: completed)
         var distribution = try draft.distribution(periodID: draft.periods[0].id)
-        try distribution.reduceLast(endingAt: start.addingTimeInterval(40))
+        try distribution.reduceLast(endingAt: start.addingTimeInterval(240))
         try distribution.append(activity: .init(id: UUID(), name: "Evaluación"))
         try draft.confirm(distribution)
         try await repository.saveDraft(draft, teacherID: teacher)
@@ -29,13 +29,13 @@ import Testing
         let url = directory.appendingPathComponent("test.store")
         let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
         var draft = try await seed(repository)
-        try draft.changeRange(startedAt: start.addingTimeInterval(-10), endedAt: start.addingTimeInterval(110))
+        try draft.changeRange(startedAt: start.addingTimeInterval(-10), endedAt: start.addingTimeInterval(610))
         try await repository.saveDraft(draft, teacherID: teacher)
         let reopened = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
         let restored = try #require(try await reopened.loadDraft(sessionID: draft.original.id, teacherID: teacher))
         #expect(restored.startedAt == draft.startedAt && restored.endedAt == draft.endedAt)
         #expect(restored.periods == draft.periods && restored.original == draft.original)
-        let receipt = try await reopened.prepareDraft(expectedDraft: restored, teacherID: teacher, at: start.addingTimeInterval(120))
+        let receipt = try await reopened.prepareDraft(expectedDraft: restored, teacherID: teacher, at: start.addingTimeInterval(620))
         let events = try await reopened.pendingEvents(teacherID: teacher, limit: 50).filter { receipt.eventIDs.contains($0.id) }
         #expect(events.first?.payload.contractName == "SessionEdited")
         let payload = try TrackingEventMapper.payload(try #require(events.first))
@@ -57,12 +57,12 @@ import Testing
         try changed.confirm(distribution)
         try await repository.saveDraft(changed, teacherID: teacher)
         await #expect(throws: SessionEditDraftError.staleDraft) {
-            try await repository.prepareDraft(expectedDraft: validated, teacherID: teacher, at: start.addingTimeInterval(110))
+            try await repository.prepareDraft(expectedDraft: validated, teacherID: teacher, at: start.addingTimeInterval(610))
         }
         #expect(try await repository.session(id: validated.original.id, teacherID: teacher) == validated.original)
         #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100) == before)
         #expect(try await repository.loadDraft(sessionID: validated.original.id, teacherID: teacher)?.periods == changed.periods)
-        let receipt = try await repository.prepareDraft(expectedDraft: changed, teacherID: teacher, at: start.addingTimeInterval(120))
+        let receipt = try await repository.prepareDraft(expectedDraft: changed, teacherID: teacher, at: start.addingTimeInterval(620))
         #expect(!receipt.eventIDs.isEmpty)
         #expect(try await repository.session(id: validated.original.id, teacherID: teacher).segments == (try SessionEditPlan(draft: changed)).segments)
     }
@@ -74,7 +74,7 @@ import Testing
         let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
         let draft = try await seed(repository), id = draft.original.id
         let before = try await repository.pendingEvents(teacherID: teacher, limit: 100)
-        let at = start.addingTimeInterval(110)
+        let at = start.addingTimeInterval(610)
         let receipt = try await repository.prepareDraft(sessionID: id, teacherID: teacher, at: at)
         let events = try await repository.pendingEvents(teacherID: teacher, limit: 100)
         #expect(Array(events.prefix(before.count)) == before)
@@ -106,7 +106,7 @@ import Testing
         let container = try TeachLogPersistence.makeContainer(url: url)
         let repository = SwiftDataTrackingRepository(modelContainer: container)
         var draft = try await seed(repository)
-        try draft.changeRange(startedAt: start.addingTimeInterval(-10), endedAt: start.addingTimeInterval(110))
+        try draft.changeRange(startedAt: start.addingTimeInterval(-10), endedAt: start.addingTimeInterval(610))
         try await repository.saveDraft(draft, teacherID: teacher)
         let before = try await repository.pendingEvents(teacherID: teacher, limit: 100)
         let context = ModelContext(container)
@@ -116,7 +116,7 @@ import Testing
         let reopenedContainer = try TeachLogPersistence.makeContainer(url: url)
         let reopened = SwiftDataTrackingRepository(modelContainer: reopenedContainer)
         await #expect(throws: TrackingError.sequenceExhausted) {
-            try await reopened.prepareDraft(sessionID: draft.original.id, teacherID: teacher, at: start.addingTimeInterval(110))
+            try await reopened.prepareDraft(sessionID: draft.original.id, teacherID: teacher, at: start.addingTimeInterval(610))
         }
         let restoredSession = try await reopened.session(id: draft.original.id, teacherID: teacher)
         #expect(restoredSession.segments == draft.original.segments)
@@ -139,7 +139,7 @@ import Testing
         let draft = try await seed(repository)
         let before = try await repository.pendingEvents(teacherID: teacher, limit: 100)
         await #expect(throws: SessionEditDraftError.draftNotFound) {
-            try await repository.prepareDraft(sessionID: draft.original.id, teacherID: UUID(), at: start.addingTimeInterval(110))
+            try await repository.prepareDraft(sessionID: draft.original.id, teacherID: UUID(), at: start.addingTimeInterval(610))
         }
         for at in [start, Date(timeIntervalSince1970: .infinity)] {
             await #expect(throws: TrackingError.invalidTimestamp) {

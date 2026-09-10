@@ -3,6 +3,7 @@ import Foundation
 public enum PeriodDistributionError: Error, Equatable {
     case noRemainingTime
     case cannotRemoveOnlyPeriod
+    case minimumSplitDuration
 }
 
 /// A working copy of one uninterrupted period, independent of the saved session.
@@ -22,6 +23,10 @@ public struct PeriodDistributionDraft: Sendable {
         original.endedAt.timeIntervalSince(periods[periods.count - 1].endedAt)
     }
 
+    public var canSplitLast: Bool {
+        periods[periods.count - 1].endedAt.timeIntervalSince(periods[periods.count - 1].startedAt) >= 120
+    }
+
     public mutating func assignLastActivity(_ activity: ActivityReference) {
         periods[periods.count - 1].activity = activity
     }
@@ -31,12 +36,19 @@ public struct PeriodDistributionDraft: Sendable {
         guard end.timeIntervalSince1970.isFinite, end > last.startedAt, end <= last.endedAt else {
             throw DraftValidationError.invalidPeriodRange
         }
+        guard end.timeIntervalSince(last.startedAt) >= 60,
+              last.endedAt.timeIntervalSince(end) >= 60 else {
+            throw PeriodDistributionError.minimumSplitDuration
+        }
         periods[periods.count - 1].endedAt = end
     }
 
     public mutating func append(activity: ActivityReference) throws {
         let start = periods[periods.count - 1].endedAt
         guard start < original.endedAt else { throw PeriodDistributionError.noRemainingTime }
+        guard original.endedAt.timeIntervalSince(start) >= 60 else {
+            throw PeriodDistributionError.minimumSplitDuration
+        }
         periods.append(.init(id: UUID(), activity: activity, startedAt: start, endedAt: original.endedAt))
     }
 

@@ -13,17 +13,17 @@ import Testing
     }
     private func seed(_ repository: SwiftDataTrackingRepository) async throws -> (UUID, PreparedSessionEdit) {
         let id = UUID()
-        let session = ActivitySession(id: id, captureMode: .live, state: .completed, startedAt: start, endedAt: start.addingTimeInterval(100),
-            segments: [.init(id: UUID(), sessionId: id, activity: .init(id: UUID(), name: "Preparación"), startedAt: start, endedAt: start.addingTimeInterval(100))],
+        let session = ActivitySession(id: id, captureMode: .live, state: .completed, startedAt: start, endedAt: start.addingTimeInterval(600),
+            segments: [.init(id: UUID(), sessionId: id, activity: .init(id: UUID(), name: "Preparación"), startedAt: start, endedAt: start.addingTimeInterval(600))],
             pauses: [], version: 1, teachingContextId: UUID(), teachingContext: nil)
         try await repository.importRemote(session, teacherID: teacher)
         var draft = try SessionEditDraft(session: session)
         var distribution = try draft.distribution(periodID: draft.periods[0].id)
-        try distribution.reduceLast(endingAt: start.addingTimeInterval(50))
+        try distribution.reduceLast(endingAt: start.addingTimeInterval(300))
         try distribution.append(activity: .init(id: UUID(), name: "Evaluación"))
         try draft.confirm(distribution)
         try await repository.saveDraft(draft, teacherID: teacher)
-        return try await (id, repository.prepareDraft(sessionID: id, teacherID: teacher, at: start.addingTimeInterval(110)))
+        return try await (id, repository.prepareDraft(sessionID: id, teacherID: teacher, at: start.addingTimeInterval(610)))
     }
 
     @Test func acknowledgedDraftCanCloseAndOldReceiptCannotDeleteNextDraft() async throws {
@@ -56,7 +56,7 @@ import Testing
             try await reopened.finishPreparedDraft(sessionID: id, teacherID: teacher, receipt: receipt)
         }
         #expect(try await reopened.loadDraft(sessionID: id, teacherID: teacher)?.periods == next.periods)
-        let nextReceipt = try await reopened.prepareDraft(sessionID: id, teacherID: teacher, at: start.addingTimeInterval(120))
+        let nextReceipt = try await reopened.prepareDraft(sessionID: id, teacherID: teacher, at: start.addingTimeInterval(620))
         #expect(nextReceipt.batchID != receipt.batchID)
         #expect(Set(nextReceipt.eventIDs).isDisjoint(with: ids))
         await #expect(throws: SessionEditDraftError.stalePreparation) {
