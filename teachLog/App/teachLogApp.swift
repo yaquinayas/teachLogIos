@@ -37,6 +37,10 @@ struct teachLogApp: App {
             _model = State(initialValue: AppSessionModel(authentication: authentication, onboarding: onboarding, makeHome: {
                 let teacherID = try await authentication.teacherID()
                 let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
+                let suggestions = DefaultActivitySuggestionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
+                let makeSuggestions = { contextID, categories in
+                    ActivitySuggestionsViewModel(contextID: contextID, categories: categories, repository: suggestions)
+                }
                 #if DEBUG
                 try await LiveSessionUITestEnvironment.seedRecoveryIfNeeded(repository: tracking, teacherID: teacherID)
                 #endif
@@ -48,16 +52,17 @@ struct teachLogApp: App {
                     cache: cache, conflicts: DefaultSessionConflictService(teacherID: teacherID, authentication: authentication, tracking: tracking, remote: remote), sync: sync)
                 return HomeViewModel(service: live, contexts: contexts, catalog: catalog, cache: cache, teacherID: teacherID, makeRetrospective: { available in
                     RetrospectiveViewModel(contexts: available, service: retrospective, factory: { contextID in
-                        ActivityPickerModel(contextID: contextID, contexts: [], canChangeContext: false, repository: catalog, cache: cache, teacherID: teacherID)
+                        ActivityPickerModel(contextID: contextID, contexts: [], canChangeContext: false, repository: catalog, cache: cache, teacherID: teacherID, makeSuggestions: makeSuggestions)
                     })
                 }, recovery: live, makeEditor: { id in
                     TimeEditorViewModel(sessionID: id, service: recoveryEditorService, makePicker: { contextID in
-                        ActivityPickerModel(contextID: contextID, contexts: [], canChangeContext: false, repository: catalog, cache: cache, teacherID: teacherID)
+                        ActivityPickerModel(contextID: contextID, contexts: [], canChangeContext: false, repository: catalog, cache: cache, teacherID: teacherID, makeSuggestions: makeSuggestions)
                     })
-                })
+                }, makeSuggestions: makeSuggestions)
             }, makeHistory: {
                 let teacherID = try await authentication.teacherID()
                 let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
+                let suggestions = DefaultActivitySuggestionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
                 let loader = DefaultHistoryPageLoader(remote: remote, local: tracking, teacherID: teacherID)
                 let editorService = DefaultSessionTimeEditorService(teacherID: teacherID, authentication: authentication,
                     tracking: tracking, drafts: tracking, validator: DefaultSessionEditActivityValidator(cache: cache), sync: sync,
@@ -65,7 +70,9 @@ struct teachLogApp: App {
                 return HistoryViewModel(repository: tracking, teacherID: teacherID, cache: cache, pageLoader: loader, makeEditor: { sessionID in
                     TimeEditorViewModel(sessionID: sessionID, service: editorService, makePicker: { contextID in
                         ActivityPickerModel(contextID: contextID, contexts: [], canChangeContext: false,
-                            repository: catalog, cache: cache, teacherID: teacherID)
+                            repository: catalog, cache: cache, teacherID: teacherID, makeSuggestions: { contextID, categories in
+                                ActivitySuggestionsViewModel(contextID: contextID, categories: categories, repository: suggestions)
+                            })
                     })
                 })
             }))

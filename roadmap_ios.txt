@@ -702,7 +702,8 @@ Corrección del rango depende de S08.
 S08 EN CURSO — Retrospectivo secuencial persistente, resolución explícita de DST,
 conflictos locales/remotos paginados y recuperación desde cuatro horas implementados.
 Validación autenticada contra backend y auditoría completa de accesibilidad pendientes.
-S09 PENDIENTE — Sugerencias y Perfil.
+S09 EN CURSO — CRUD docente de sugerencias integrado desde el selector de
+actividades. Perfil funcional y validación autenticada real pendientes.
 S10 PENDIENTE — Sincronización oportunista.
 S11 PENDIENTE — Salud; implementación condicionada al acuerdo D08.
 S12 PENDIENTE — Sincronización de salud; depende de S11/D08.
@@ -1830,3 +1831,16 @@ HITO S08 — RETROSPECTIVO, CONFLICTOS Y RECUPERACIÓN — 2026-09-10
    simulador; las repeticiones seriales pasaron.
 [ ] Validación autenticada del retrospectivo/conflictos contra Tracking real y
    auditoría manual completa de VoiceOver, contraste y modos claro/oscuro.
+
+HITO S09 — SUGERENCIAS DE ACTIVIDADES — 2026-09-10
+✅ Dominio y repositorio para POST/GET/PATCH/DELETE activity-suggestions, con
+   aislamiento por teacherID, mapeo estricto de UUID, fechas y estados.
+✅ Edición limitada a Pending; eliminación de Pending y cancelación de Approved
+   delegadas al contrato backend. Rejected/Cancelled se muestran como historial.
+✅ Formulario accesible desde el selector compartido; contexto fijo y categorías
+   deduplicadas desde el catálogo contextual, sin endpoints de taxonomía nuevos.
+✅ Errores 403 y 409 se presentan como mensajes funcionales; nombre vacío se
+   rechaza antes de realizar una solicitud.
+✅ Compilación Debug para simulador y 2 pruebas de repositorio correctas.
+[ ] Fixtures/UI tests del flujo completo y validación autenticada contra backend.
+[ ] Perfil continúa pendiente dentro de S09.

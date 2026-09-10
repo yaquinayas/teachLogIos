@@ -18,12 +18,25 @@ import Observation
     private let teacherID: UUID
     private var nextOffset = 0
     private var generation = UUID()
+    var suggestions: ActivitySuggestionsViewModel?
+    private let suggestionFactory: ((UUID, [ActivityTaxonomyReference]) -> ActivitySuggestionsViewModel)?
 
     init(contextID: UUID?, contexts: [TeachingContext], canChangeContext: Bool,
-         repository: any ActivityCatalogRepository, cache: any CatalogCache, teacherID: UUID) {
+         repository: any ActivityCatalogRepository, cache: any CatalogCache, teacherID: UUID,
+         makeSuggestions: ((UUID, [ActivityTaxonomyReference]) -> ActivitySuggestionsViewModel)? = nil) {
         self.contextID = contextID ?? (contexts.count == 1 ? contexts[0].id : nil)
         self.contexts = contexts; self.canChangeContext = canChangeContext
         self.repository = repository; self.cache = cache; self.teacherID = teacherID
+        suggestionFactory = makeSuggestions
+    }
+    var canSuggest: Bool { contextID != nil && suggestionFactory != nil && !categories.isEmpty }
+    private var categories: [ActivityTaxonomyReference] {
+        var seen = Set<UUID>()
+        return items.compactMap(\.category).filter { seen.insert($0.id).inserted }
+    }
+    func suggest() {
+        guard let contextID, let suggestionFactory, !categories.isEmpty else { return }
+        suggestions = suggestionFactory(contextID, categories)
     }
     func load(reset: Bool = true) async {
         if !reset && isLoading { return }

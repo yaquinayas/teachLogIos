@@ -45,6 +45,9 @@ struct ActivityPickerView: View {
                         Button("Cargar más") { Task { await model.load(reset: false) } }.disabled(model.isLoading)
                     }
                 }
+                Section {
+                    Button("Sugerir una actividad") { model.suggest() }.disabled(!model.canSuggest)
+                }
             }
             .disabled(submitting)
             .navigationTitle("Seleccionar actividad")
@@ -58,6 +61,7 @@ struct ActivityPickerView: View {
             }
         }
         .interactiveDismissDisabled(submitting)
+        .sheet(item: $model.suggestions) { ActivitySuggestionsView(model: $0) }
     }
     private func activityButton(_ activity: ActivityDefinition) -> some View {
         Button {

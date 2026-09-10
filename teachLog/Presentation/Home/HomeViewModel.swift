@@ -24,12 +24,14 @@ import Observation
     private let recoveryService: (any SessionRecovering)?
     private let editorFactory: ((UUID) -> TimeEditorViewModel)?
     private let retrospectiveFactory: (([TeachingContext]) -> RetrospectiveViewModel)?
+    private let suggestionFactory: ((UUID, [ActivityTaxonomyReference]) -> ActivitySuggestionsViewModel)?
 
     init(service: any LiveSessionService, contexts: any TeachingContextsRepository,
          catalog: any ActivityCatalogRepository, cache: any CatalogCache, teacherID: UUID,
          makeRetrospective: (([TeachingContext]) -> RetrospectiveViewModel)? = nil,
-         recovery: (any SessionRecovering)? = nil, makeEditor: ((UUID) -> TimeEditorViewModel)? = nil) {
-        self.service = service; contextsRepository = contexts; self.catalog = catalog; self.cache = cache; self.teacherID = teacherID; retrospectiveFactory = makeRetrospective; recoveryService = recovery; editorFactory = makeEditor
+         recovery: (any SessionRecovering)? = nil, makeEditor: ((UUID) -> TimeEditorViewModel)? = nil,
+         makeSuggestions: ((UUID, [ActivityTaxonomyReference]) -> ActivitySuggestionsViewModel)? = nil) {
+        self.service = service; contextsRepository = contexts; self.catalog = catalog; self.cache = cache; self.teacherID = teacherID; retrospectiveFactory = makeRetrospective; recoveryService = recovery; editorFactory = makeEditor; suggestionFactory = makeSuggestions
     }
     func deactivate() { enabled = false; snapshot = nil; contexts = []; retrospective?.deactivate(); retrospective = nil; recoveryEditor?.deactivate(); recoveryEditor = nil; continuedSessionID = nil }
     var canRegisterPast: Bool { enabled && retrospectiveFactory != nil && !contexts.isEmpty }
@@ -79,7 +81,8 @@ import Observation
     }
     func picker(for selection: Selection) -> ActivityPickerModel {
         ActivityPickerModel(contextID: selection == .start ? nil : snapshot?.active?.teachingContextId,
-            contexts: contexts, canChangeContext: selection == .start, repository: catalog, cache: cache, teacherID: teacherID)
+            contexts: contexts, canChangeContext: selection == .start, repository: catalog, cache: cache, teacherID: teacherID,
+            makeSuggestions: suggestionFactory)
     }
     func select(_ activity: ActivityDefinition, for selection: Selection) async -> String? {
         let success = await perform {
