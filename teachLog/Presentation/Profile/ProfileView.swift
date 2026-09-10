@@ -10,7 +10,10 @@ struct ProfileView: View {
             if let profile = model.snapshot {
                 Section("Cuenta") { LabeledContent("Identificador docente", value: profile.teacherID.uuidString) }
                 Section("Estado") {
-                    LabeledContent("Encuesta inicial", value: profile.onboardingCompleted ? "Completada" : "Pendiente")
+                    LabeledContent("Encuesta inicial") {
+                        Text(profile.onboardingCompleted ? "Completada" : "Pendiente")
+                            .accessibilityIdentifier("profile.onboarding")
+                    }
                     LabeledContent("Sesiones por sincronizar", value: "\(profile.pendingSessions)")
                     LabeledContent("Sesiones que requieren revisión", value: "\(profile.sessionsRequiringReview)")
                 }
@@ -25,7 +28,11 @@ struct ProfileView: View {
                 }
             } else if model.loading { ProgressView("Cargando perfil") }
             if let error = model.errorMessage { Text(error).foregroundStyle(.red); Button("Reintentar") { Task { await model.load() } } }
-            Section { Button("Cerrar sesión", role: .destructive) { Task { await logout() } }.disabled(isBusy) }
+            Section {
+                Button("Cerrar sesión", role: .destructive) { Task { await logout() } }
+                    .accessibilityIdentifier("profile.logout")
+                    .disabled(isBusy)
+            }
         }
         .navigationTitle("Perfil")
         .refreshable { await model.load() }

@@ -1842,7 +1842,8 @@ HITO S09 — SUGERENCIAS DE ACTIVIDADES — 2026-09-10
 ✅ Errores 403 y 409 se presentan como mensajes funcionales; nombre vacío se
    rechaza antes de realizar una solicitud.
 ✅ Compilación Debug para simulador y 2 pruebas de repositorio correctas.
-[ ] Fixtures/UI tests del flujo completo y validación autenticada contra backend.
+✅ Fixtures y prueba UI del flujo completo: crear sugerencia desde el selector,
+   consultar el resultado y cerrar las hojas. Validación autenticada pendiente.
 ✅ Perfil se implementa en el incremento siguiente del mismo S09.
 
 HITO S09 — PERFIL FUNCIONAL — 2026-09-10
@@ -1853,4 +1854,18 @@ HITO S09 — PERFIL FUNCIONAL — 2026-09-10
 ✅ Logout reutiliza el flujo existente, limpia credenciales y modelos de
    presentación sin borrar sesiones ni outbox persistida.
 ✅ Compilación Debug correcta y suite completa: 136 pruebas en 29 suites.
-[ ] Prueba UI específica de Perfil/logout con pendientes y validación real.
+✅ La prueba UI verifica contexto, onboarding completado y logout conservando el
+   flujo de retorno a Login. Validación autenticada contra backend pendiente.
+
+AUDITORÍA DE PENDIENTES ANTERIORES A S08/S09 — 2026-09-10
+✅ No quedan brechas funcionales locales identificadas en S00–S07 fuera de los
+   hitos posteriores ya documentados. Las casillas históricas fueron sustituidas
+   por los hitos O01–O13 y S07/S08; no deben interpretarse aisladas del avance.
+✅ Cobertura UI pendiente de S09 implementada y ejecutada en simulador: sugerir
+   actividad, consultar el resultado, abrir Perfil y cerrar sesión.
+[ ] Continúan pendientes por entorno: validaciones autenticadas con Auth, Forms y
+   Tracking reales, auditoría manual completa de VoiceOver/contraste/modos y
+   pruebas en dispositivo físico. No requieren cambios de código sin disponer de
+   esos servicios o del dispositivo.
+[ ] HealthKit permanece excluido por solicitud del usuario y por las decisiones
+   contractuales centralizadas en porDefinirIos.txt.

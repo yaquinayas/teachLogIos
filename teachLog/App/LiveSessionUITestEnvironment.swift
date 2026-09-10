@@ -72,8 +72,12 @@ actor LiveUITestTransport: HTTPTransport {
             let limit = Int(query.first { $0.name == "limit" }?.value ?? "20") ?? 20
             let offset = Int(query.first { $0.name == "offset" }?.value ?? "0") ?? 0
             let items = [
-                ActivityDefinitionDTO(id: "11111111-1111-4111-8111-111111111111", code: "PREP", name: "Preparar clase", description: nil, active: true, updatedAt: date, model: nil, category: nil),
-                ActivityDefinitionDTO(id: "22222222-2222-4222-8222-222222222222", code: "REVIEW", name: "Revisar evaluaciones", description: nil, active: true, updatedAt: date, model: nil, category: nil)
+                ActivityDefinitionDTO(id: "11111111-1111-4111-8111-111111111111", code: "PREP", name: "Preparar clase", description: nil, active: true, updatedAt: date,
+                    model: .init(id: "33333333-3333-4333-8333-333333333333", code: "M", name: "Modelo"),
+                    category: .init(id: "44444444-4444-4444-8444-444444444444", code: "PLAN", name: "Planeación")),
+                ActivityDefinitionDTO(id: "22222222-2222-4222-8222-222222222222", code: "REVIEW", name: "Revisar evaluaciones", description: nil, active: true, updatedAt: date,
+                    model: .init(id: "33333333-3333-4333-8333-333333333333", code: "M", name: "Modelo"),
+                    category: .init(id: "55555555-5555-4555-8555-555555555555", code: "EVAL", name: "Evaluación"))
             ].filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
             return try response(ContextualDefinitionsPageDTO(items: Array(items.dropFirst(offset).prefix(limit)), limit: limit, offset: offset))
         case "/activity-sessions/active":
@@ -86,6 +90,14 @@ actor LiveUITestTransport: HTTPTransport {
                 if case .string(let id) = event["event_id"] { return id }; return nil
             }
             return try response(EventBatchResponseDTO(accepted: ids, ignored: [], rejected: []))
+        case "/activity-suggestions":
+            if request.httpMethod == "GET" { return HTTPResponse(data: Data("[]".utf8), statusCode: 200) }
+            return try response(ActivitySuggestionDTO(id: "66666666-6666-4666-8666-666666666666",
+                teacherId: LiveUITestCredentials.teacher, teachingContextId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                category: .init(id: "44444444-4444-4444-8444-444444444444", code: "PLAN", name: "Planeación"),
+                model: .init(id: "33333333-3333-4333-8333-333333333333", code: "M", name: "Modelo"),
+                proposedName: "Tutoría", proposedDescription: nil, status: "Pending", reviewComment: nil,
+                reviewedAt: nil, reviewedBy: nil, createdActivityDefinitionId: nil, createdAt: date, updatedAt: date))
         default:
             throw URLError(.unsupportedURL)
         }
