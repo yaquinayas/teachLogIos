@@ -33,12 +33,12 @@ public actor DefaultAuthenticationRepository: AuthenticationRepository {
         return try credentials.teacherID
     }
 
-    public func username() async throws -> String? {
+    public func email() async throws -> String? {
         guard !credentialsInvalidated else { throw AuthenticationError.notAuthenticated }
         let expected = generation
         guard let credentials = try await store.read() else { throw AuthenticationError.notAuthenticated }
         guard expected == generation else { throw AuthenticationError.sessionChanged }
-        return credentials.username
+        return credentials.email
     }
 
     public func login(email: String, password: String) async throws {
@@ -49,10 +49,7 @@ public actor DefaultAuthenticationRepository: AuthenticationRepository {
         refreshTask = nil
         try await persist(nil)
         guard generation == expected else { throw AuthenticationError.sessionChanged }
-        let response = try await exchange(path: "auth/api/login", body: LoginRequestDTO(email: email, password: password))
-        let credentials = Credentials(accessToken: response.accessToken, refreshToken: response.refreshToken,
-            tokenType: response.tokenType, expiresIn: response.expiresIn, issuedAt: response.issuedAt,
-            username: email.trimmingCharacters(in: .whitespacesAndNewlines))
+        let credentials = try await exchange(path: "auth/api/login", body: LoginRequestDTO(email: email, password: password))
         guard generation == expected else { throw AuthenticationError.sessionChanged }
         try await persist(credentials)
         guard generation == expected else { throw AuthenticationError.sessionChanged }
@@ -108,10 +105,7 @@ public actor DefaultAuthenticationRepository: AuthenticationRepository {
         if let refreshTask { return try await refreshTask.value }
         let task = Task<Credentials, Error> {
             do {
-                let response = try await self.exchange(path: "auth/api/refresh", body: RefreshTokenRequestDTO(refreshToken: current.refreshToken))
-                let refreshed = Credentials(accessToken: response.accessToken, refreshToken: response.refreshToken,
-                    tokenType: response.tokenType, expiresIn: response.expiresIn, issuedAt: response.issuedAt,
-                    username: current.username)
+                let refreshed = try await self.exchange(path: "auth/api/refresh", body: RefreshTokenRequestDTO(refreshToken: current.refreshToken))
                 try Task.checkCancellation()
                 guard self.generation == expected else { throw AuthenticationError.sessionChanged }
                 try await self.persist(refreshed)
@@ -161,6 +155,6 @@ public actor DefaultAuthenticationRepository: AuthenticationRepository {
             throw AuthenticationError.invalidCredentialsResponse
         }
         return Credentials(accessToken: dto.accessToken, refreshToken: dto.refreshToken,
-                           tokenType: dto.tokenType, expiresIn: dto.expiresIn, issuedAt: now(), username: nil)
+                           tokenType: dto.tokenType, expiresIn: dto.expiresIn, issuedAt: now())
     }
 }

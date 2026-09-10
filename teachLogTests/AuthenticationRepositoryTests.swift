@@ -16,10 +16,12 @@ private actor AuthTransport: HTTPTransport {
     var refreshBody: Data?
     let refreshStatus: Int
     let protectedStatus: Int
+    let refreshAccessToken: String
 
-    init(refreshStatus: Int = 200, protectedStatus: Int = 200) {
+    init(refreshStatus: Int = 200, protectedStatus: Int = 200, refreshAccessToken: String = "new") {
         self.refreshStatus = refreshStatus
         self.protectedStatus = protectedStatus
+        self.refreshAccessToken = refreshAccessToken
     }
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
@@ -27,7 +29,9 @@ private actor AuthTransport: HTTPTransport {
             refreshCount += 1
             refreshBody = request.httpBody
             try await Task.sleep(for: .milliseconds(20))
-            return HTTPResponse(data: Data(#"{"access_token":"new","refresh_token":"rotated","token_type":"Bearer","expires_in":3600}"#.utf8), statusCode: refreshStatus)
+            let response = LoginResponseDTO(accessToken: refreshAccessToken, refreshToken: "rotated",
+                                            tokenType: "Bearer", expiresIn: 3600)
+            return HTTPResponse(data: try JSONEncoder().encode(response), statusCode: refreshStatus)
         }
         authorizedCount += 1
         let status = request.value(forHTTPHeaderField: "Authorization") == "Bearer old" ? 401 : protectedStatus
@@ -97,9 +101,9 @@ private actor SuspendedCredentialSave: CredentialStore {
 
 struct AuthenticationRepositoryTests {
     private let base = URL(string: "https://example.com/")!
-    private func credentials(expiresIn: Int64 = 3600, username: String? = nil) -> Credentials {
+    private func credentials(expiresIn: Int64 = 3600) -> Credentials {
         Credentials(accessToken: "old", refreshToken: "original", tokenType: "Bearer",
-                    expiresIn: expiresIn, issuedAt: Date(), username: username)
+                    expiresIn: expiresIn, issuedAt: Date())
     }
 
     @Test func logoutRejectsLateProtectedResponse() async throws {
@@ -176,23 +180,25 @@ struct AuthenticationRepositoryTests {
         #expect(await transport.authorizedCount == 1)
     }
 
-    @Test func refreshPreservesStoredUsername() async throws {
-        let store = MemoryCredentials(credentials(expiresIn: 10, username: "docente@unicauca.edu.co"))
-        let repository = DefaultAuthenticationRepository(store: store, transport: AuthTransport(), authBaseURL: base)
+    @Test func refreshReadsEmailFromRotatedAccessToken() async throws {
+        let refreshedToken = OnboardingTestFixtures.token(email: "nuevo@unicauca.edu.co")
+        let store = MemoryCredentials(credentials(expiresIn: 10))
+        let repository = DefaultAuthenticationRepository(store: store,
+            transport: AuthTransport(refreshAccessToken: refreshedToken), authBaseURL: base)
         _ = try await repository.sendAuthorized(URLRequest(url: base))
-        #expect(await store.read()?.username == "docente@unicauca.edu.co")
-        #expect(try await repository.username() == "docente@unicauca.edu.co")
+        #expect(try await repository.email() == "nuevo@unicauca.edu.co")
     }
 
-    @Test func loginStoresTrimmedUsernameWithCredentials() async throws {
+    @Test func loginReadsEmailFromAccessToken() async throws {
         let repository = DefaultAuthenticationRepository(store: MemoryCredentials(nil), transport: LoginTransport(), authBaseURL: base)
-        try await repository.login(email: " docente@unicauca.edu.co ", password: "password")
-        #expect(try await repository.username() == "docente@unicauca.edu.co")
+        try await repository.login(email: "otro@unicauca.edu.co", password: "password")
+        #expect(try await repository.email() == "docente@unicauca.edu.co")
     }
 
-    @Test func legacyCredentialsWithoutUsernameRemainDecodable() throws {
-        let data = Data(#"{"accessToken":"old","refreshToken":"refresh","tokenType":"Bearer","expiresIn":3600,"issuedAt":0}"#.utf8)
-        #expect(try JSONDecoder().decode(Credentials.self, from: data).username == nil)
+    @Test func tokenWithoutEmailReturnsNoProfileEmail() {
+        let value = Credentials(accessToken: OnboardingTestFixtures.token(email: nil), refreshToken: "refresh",
+                                tokenType: "Bearer", expiresIn: 3600, issuedAt: Date())
+        #expect(value.email == nil)
     }
 
     @Test func failedRefreshClearsCredentials() async throws {

@@ -9,8 +9,8 @@ struct ProfileView: View {
         Form {
             if let profile = model.snapshot {
                 Section("Cuenta") {
-                    LabeledContent("Correo", value: profile.username ?? "Correo no disponible")
-                        .accessibilityIdentifier("profile.username")
+                    LabeledContent("Correo", value: profile.email ?? "Correo no disponible")
+                        .accessibilityIdentifier("profile.email")
                 }
                 Section("Estado") {
                     LabeledContent("Encuesta inicial") {

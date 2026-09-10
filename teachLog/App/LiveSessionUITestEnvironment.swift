@@ -35,11 +35,11 @@ actor LiveUITestCredentials: CredentialStore {
     static let teacher = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     private var value: Credentials?
     init() throws {
-        let payload = try JSONEncoder().encode(["sub": Self.teacher]).base64EncodedString()
+        let payload = try JSONEncoder().encode(["sub": Self.teacher, "email": "docente@unicauca.edu.co"]).base64EncodedString()
             .replacingOccurrences(of: "=", with: "")
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
         value = Credentials(accessToken: "fixture.\(payload).fixture", refreshToken: "fixture",
-                            tokenType: "Bearer", expiresIn: 3600, issuedAt: Date(), username: "docente@unicauca.edu.co")
+                            tokenType: "Bearer", expiresIn: 3600, issuedAt: Date())
     }
     func read() -> Credentials? { value }
     func save(_ credentials: Credentials) { value = credentials }

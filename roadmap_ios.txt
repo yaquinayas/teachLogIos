@@ -1928,11 +1928,10 @@ Estado: RESUELTA por el usuario.
   distribución existente; su repetición aislada completó el ciclo correctamente.
 
 HITO UX — PERFIL, ACCIONES DE HOME Y PALETA — 2026-09-10
-✅ Perfil deja de exponer el UUID técnico y muestra el correo usado en login.
-   El contrato solo garantiza `sub` en el JWT, por lo que el correo se conserva
-   junto con las credenciales en Keychain y sobrevive a la rotación por refresh.
-   Credenciales anteriores siguen siendo decodificables y muestran “Correo no
-   disponible” hasta que el usuario vuelva a autenticarse.
+✅ Perfil deja de exponer el UUID técnico y muestra el claim `email` del access
+   token vigente. La lectura se realiza nuevamente después de una rotación por
+   refresh; no se conserva una copia separada del correo introducido en login.
+   Si el token no contiene un correo válido, muestra “Correo no disponible”.
 ✅ Las acciones “Iniciar sesión” y “Registrar actividad pasada” usan ancho y
    altura uniformes, texto centrado y jerarquía nativa rellena/bordeada.
 ✅ La paleta Android ya estaba representada exactamente por TeachLogColors; se
@@ -1941,3 +1940,10 @@ HITO UX — PERFIL, ACCIONES DE HOME Y PALETA — 2026-09-10
 ✅ Validación: 14 pruebas unitarias de autenticación y el flujo UI de sugerencias,
    perfil y cierre de sesión completaron correctamente. El flujo UI verifica el
    correo mostrado y la geometría uniforme de ambas acciones de Home.
+
+AJUSTE PERFIL — CORREO DESDE JWT — 2026-09-10
+✅ Se confirmó que el access token contiene el claim `email`. El perfil usa ese
+   valor como única fuente para el campo Correo, en lugar del dato ingresado en
+   el formulario de autenticación.
+✅ Validación: 14 pruebas unitarias de autenticación y el flujo UI de sugerencias,
+   perfil y cierre de sesión completaron correctamente en iPhone 17 Simulator.

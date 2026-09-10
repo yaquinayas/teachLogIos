@@ -25,9 +25,9 @@ final class SuggestionsAndProfileUITests: XCTestCase {
         app.navigationBars["Seleccionar actividad"].buttons["Cancelar"].tap()
 
         app.tabBars.buttons["Perfil"].tap()
-        let username = app.staticTexts["profile.username"]
-        XCTAssertTrue(username.waitForExistence(timeout: 10))
-        XCTAssertTrue(username.label.contains("docente@unicauca.edu.co"))
+        let email = app.staticTexts["profile.email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        XCTAssertTrue(email.label.contains("docente@unicauca.edu.co"))
         XCTAssertTrue(app.staticTexts["Programación"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["profile.onboarding"].label.contains("Completada"))
         app.buttons["profile.logout"].tap()

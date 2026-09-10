@@ -8,7 +8,12 @@ enum OnboardingTestFixtures {
     static let formID = UUID(uuidString: "95f48595-f408-4dcc-923a-f17c72ea843b")!
     static let versionID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
     static var token: String {
-        let payload = Data("{\"sub\":\"\(teacherID.uuidString)\"}".utf8).base64EncodedString()
+        token(email: "docente@unicauca.edu.co")
+    }
+    static func token(email: String?) -> String {
+        var claims = ["sub": teacherID.uuidString]
+        if let email { claims["email"] = email }
+        let payload = try! JSONEncoder().encode(claims).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
         return "test.\(payload).signature"
