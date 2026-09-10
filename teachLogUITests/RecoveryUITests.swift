@@ -15,6 +15,8 @@ final class RecoveryUITests: XCTestCase {
         let complete = app.buttons["recovery.complete"]
         XCTAssertTrue(complete.waitForExistence(timeout: 15)); complete.tap()
         XCTAssertTrue(app.navigationBars["Finalizar y corregir"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.datePickers["recovery.end.date"].exists)
+        XCTAssertTrue(app.datePickers["recovery.end.time"].exists)
         app.navigationBars["Finalizar y corregir"].buttons["Finalizar"].tap()
         XCTAssertTrue(app.navigationBars["Editar sesión"].waitForExistence(timeout: 15))
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "Recovered session editor"; screenshot.lifetime = .keepAlways; add(screenshot)

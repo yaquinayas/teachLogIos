@@ -1882,3 +1882,18 @@ HITO S10 — FOREGROUND Y RECUPERACIÓN DE CONECTIVIDAD — 2026-09-10
 [ ] BGAppRefreshTask, expiración, reprogramación y backoff quedan para el siguiente
    incremento S10; requieren modificar modos de background y configuración del
    target, con sus consecuencias documentadas previamente.
+
+DECISIÓN UI — ENTRADAS DE FECHA Y HORA — 2026-09-10
+Estado: RESUELTA por el usuario.
+- Toda entrada editable de fecha usa un selector nativo de calendario; no se
+  solicitan fechas mediante texto libre.
+- Toda entrada editable de hora usa un selector nativo de reloj con horas y
+  minutos; no se solicitan horas mediante texto libre.
+- Cuando un flujo edita un instante, fecha y hora se muestran como controles
+  separados que actualizan el mismo valor Date y conservan sus límites e
+  invariantes de zona horaria.
+- Aplicado en retrospectivo, cambio de rango del editor y finalización corregida
+  de sesiones recuperadas mediante DateAndTimeInput reutilizable.
+- Validación: 6 pruebas unitarias temporales y 3 flujos UI correctos. El primer
+  ciclo combinado del editor falló después de cerrar el selector, en un paso de
+  distribución existente; su repetición aislada completó el ciclo correctamente.

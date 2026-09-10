@@ -15,8 +15,8 @@ struct RetrospectiveView: View {
                     if let context = model.draft?.context ?? model.contexts.first(where: { $0.id == model.contextID }) {
                         Text("\(context.course.name) · \(context.group.name)").fixedSize(horizontal: false, vertical: true)
                     }
-                    TextField("Fecha YYYY-MM-DD", text: $model.day).accessibilityIdentifier("retro.day")
-                    TextField("Hora HH:mm", text: $model.time).accessibilityIdentifier("retro.time")
+                    DateAndTimeInput(label: "inicio", selection: $model.selectedStart, upperBound: Date(), identifier: "retro.start")
+                        .environment(\.timeZone, TimeZone(identifier: model.timeZoneID) ?? .current)
                     Picker("Zona horaria", selection: $model.timeZoneID) {
                         ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0).tag($0) }
                     }

@@ -83,8 +83,8 @@ struct TimeEditorView: View {
             .sheet(isPresented: $editingRange) {
                 NavigationStack {
                     Form {
-                        DatePicker("Inicio", selection: $rangeStart, in: ...Date())
-                        DatePicker("Fin", selection: $rangeEnd, in: ...Date())
+                        DateAndTimeInput(label: "inicio", selection: $rangeStart, upperBound: Date(), identifier: "editor.start")
+                        DateAndTimeInput(label: "fin", selection: $rangeEnd, upperBound: Date(), identifier: "editor.end")
                         Text("Zona horaria: \(TimeZone.current.identifier)").font(.footnote)
                         Text("No se recortan actividades ni pausas. Sin conexión se validan los conflictos locales; la revisión remota queda pendiente.")
                     }

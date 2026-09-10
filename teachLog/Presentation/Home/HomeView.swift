@@ -115,7 +115,7 @@ struct HomeView: View {
         .sheet(isPresented: $correctRecovery) {
             NavigationStack {
                 Form {
-                    DatePicker("Hora real de finalización", selection: $recoveryEnd, in: ...Date())
+                    DateAndTimeInput(label: "finalización", selection: $recoveryEnd, upperBound: Date(), identifier: "recovery.end")
                     Text("La hora debe ser posterior a la última actividad o pausa registrada. Después se abrirá el editor.")
                 }.navigationTitle("Finalizar y corregir")
                     .toolbar {

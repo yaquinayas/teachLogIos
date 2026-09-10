@@ -5,8 +5,7 @@ import Observation
     let id = UUID()
     let contexts: [TeachingContext]
     var contextID: UUID?
-    var day = ""
-    var time = ""
+    var selectedStart = Date().addingTimeInterval(-3600)
     var timeZoneID = TimeZone.current.identifier
     var occurrence = -1
     var minutes = "30"
@@ -22,8 +21,6 @@ import Observation
     private var enabled = true
     init(contexts: [TeachingContext], service: any RetrospectiveRecording, factory: @escaping (UUID) -> ActivityPickerModel) {
         self.contexts = contexts; self.service = service; self.factory = factory; contextID = contexts.first?.id
-        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
-        day = formatter.string(from: Date()); formatter.dateFormat = "HH:mm"; time = formatter.string(from: Date())
     }
     func deactivate() { enabled = false; draft = nil; picker = nil; error = nil }
     func load() async {
@@ -35,9 +32,7 @@ import Observation
             draft = value
             if let value {
                 contextID = value.context.id; timeZoneID = value.timeZoneID
-                let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: value.timeZoneID)
-                f.dateFormat = "yyyy-MM-dd"; day = f.string(from: value.startedAt)
-                f.dateFormat = "HH:mm"; time = f.string(from: value.startedAt)
+                selectedStart = value.startedAt
             }
         } catch { handle(error) }
     }
@@ -55,7 +50,8 @@ import Observation
             var candidate: RetrospectiveDraft
             if let draft { candidate = draft }
             else {
-                let date = try CivilTimeResolver.resolve(day: AcademicDate(day), time: time, timeZoneID: timeZoneID,
+                let components = civilComponents(from: selectedStart)
+                let date = try CivilTimeResolver.resolve(day: AcademicDate(components.day), time: components.time, timeZoneID: timeZoneID,
                                                         laterOccurrence: occurrence < 0 ? nil : occurrence == 1)
                 candidate = try RetrospectiveDraft(context: context, timeZoneID: timeZoneID, startedAt: date)
             }
@@ -88,6 +84,15 @@ import Observation
         busy = true; defer { busy = false }
         do { try await service.discard(draft); if enabled { self.draft = nil; error = nil } }
         catch { handle(error) }
+    }
+    private func civilComponents(from date: Date) -> (day: String, time: String) {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: timeZoneID)
+        formatter.dateFormat = "yyyy-MM-dd"
+        let day = formatter.string(from: date)
+        formatter.dateFormat = "HH:mm"
+        return (day, formatter.string(from: date))
     }
     private func handle(_ value: Error) {
         guard enabled else { return }

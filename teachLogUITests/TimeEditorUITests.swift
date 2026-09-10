@@ -73,6 +73,10 @@ final class TimeEditorUITests: XCTestCase {
         openEditor(app)
         tap(app.buttons["editor.range"], in: app)
         XCTAssertTrue(app.navigationBars["Cambiar horario"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.datePickers["editor.start.date"].exists)
+        XCTAssertTrue(app.datePickers["editor.start.time"].exists)
+        XCTAssertTrue(app.datePickers["editor.end.date"].exists)
+        XCTAssertTrue(app.datePickers["editor.end.time"].exists)
         let rangeScreenshot = XCTAttachment(screenshot: app.screenshot())
         rangeScreenshot.name = "Range editor"
         rangeScreenshot.lifetime = .keepAlways
