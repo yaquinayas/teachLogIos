@@ -42,21 +42,25 @@ actor DefaultLiveSessionService: LiveSessionService {
     func refreshRemote() async throws {
         try await verifyOwner()
         do {
-            let remoteSession = try await remote.active()
+            let remoteSnapshot = try await remote.active()
             try await verifyOwner()
             let local = try await tracking.activeSession(teacherID: teacherID)
             lastRemoteCheck = Date()
-            if let remoteSession {
+            if let remoteSnapshot {
+                let remoteSession = remoteSnapshot.session
                 guard remoteSession.state == .started || remoteSession.state == .paused else { throw TrackingError.invalidStoredData }
                 if let local, local.id != remoteSession.id {
                     remoteConflict = true; verificationPending = false
                     throw LiveSessionError.remoteConflict
                 }
-                try await tracking.importRemote(remoteSession, teacherID: teacherID)
-            } else if let local, local.version != nil {
-                let latest = try await remote.detail(id: local.id)
-                try await verifyOwner()
-                try await tracking.importRemote(latest, teacherID: teacherID)
+                try await tracking.importRemote(remoteSnapshot, teacherID: teacherID)
+            } else if let local {
+                let syncState = try await tracking.syncState(sessionID: local.id, teacherID: teacherID)
+                if local.version != nil || syncState == .synced {
+                    let latest = try await remote.detail(id: local.id)
+                    try await verifyOwner()
+                    try await tracking.importRemote(latest, teacherID: teacherID)
+                }
             }
             remoteConflict = false; verificationPending = false
         } catch {

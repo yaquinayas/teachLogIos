@@ -86,15 +86,31 @@ actor SwiftDataTrackingRepository: TrackingRepository {
         return .synced
     }
     func importRemote(_ session: ActivitySession, teacherID: UUID) throws {
+        try importRemote(session, teacherID: teacherID, recordedEventIDs: nil)
+    }
+
+    func importRemote(_ snapshot: RemoteSessionSnapshot, teacherID: UUID) throws {
+        guard snapshot.teacherID == teacherID else { throw TrackingError.invalidStoredData }
+        try importRemote(snapshot.session, teacherID: teacherID, recordedEventIDs: snapshot.recordedEventIDs)
+    }
+
+    private func importRemote(_ session: ActivitySession, teacherID: UUID, recordedEventIDs: Set<UUID>?) throws {
         try validateRemote(session)
         try transaction {
             let sessionID = session.id
             if let active = try activeSession(teacherID: teacherID), active.id != sessionID,
                session.state == .started || session.state == .paused { throw LiveSessionError.remoteConflict }
             let localEvents = try modelContext.fetch(FetchDescriptor<PendingEventRecord>(predicate: #Predicate { $0.teacherId == teacherID && $0.sessionId == sessionID }))
-            // Reconciliation of acknowledged local histories belongs to S06. Never
-            // replace a locally authored timeline with an unproven remote snapshot.
-            guard localEvents.isEmpty else { return }
+            // A detail response must never acknowledge pending/rejected events.
+            guard localEvents.allSatisfy({ $0.syncState == SyncState.synced.rawValue }) else { return }
+            if !localEvents.isEmpty {
+                // Legacy callers without server evidence keep the conservative path.
+                guard let recordedEventIDs else { return }
+                guard Set(localEvents.map(\.id)).isSubset(of: recordedEventIDs) else {
+                    throw TrackingError.remoteHistoryIncomplete
+                }
+                guard session.version != nil else { throw TrackingError.invalidStoredData }
+            }
             let record: SessionRecord
             if let existing = try modelContext.fetch(FetchDescriptor<SessionRecord>(predicate: #Predicate { $0.id == sessionID })).first {
                 guard existing.teacherId == teacherID else { throw TrackingError.invalidStoredData }
@@ -111,7 +127,9 @@ actor SwiftDataTrackingRepository: TrackingRepository {
             }
             record.captureMode = session.captureMode.rawValue; record.state = session.state.rawValue
             record.startedAt = session.startedAt; record.endedAt = session.endedAt; record.version = session.version
-            record.teachingContextSnapshot = try session.teachingContext.map { try JSONEncoder().encode($0) }
+            if let context = session.teachingContext {
+                record.teachingContextSnapshot = try JSONEncoder().encode(context)
+            }
             for old in record.segments where !session.segments.contains(where: { $0.id == old.id }) { modelContext.delete(old) }
             for item in session.segments {
                 if let old = record.segments.first(where: { $0.id == item.id }) {
@@ -245,26 +263,27 @@ actor SwiftDataTrackingRepository: TrackingRepository {
         return records
     }
 
-    private func transaction<T>(_ work: () throws -> T) throws -> T {
+    func transaction<T>(onRollback: () -> Void = {}, _ work: () throws -> T) throws -> T {
         modelContext.autosaveEnabled = false
         do {
             let result = try work()
             try modelContext.save()
             return result
         } catch {
+            onRollback()
             modelContext.rollback()
             throw error
         }
     }
 
-    private func find(id: UUID, teacherID: UUID) throws -> SessionRecord {
+    func find(id: UUID, teacherID: UUID) throws -> SessionRecord {
         var descriptor = FetchDescriptor<SessionRecord>(predicate: #Predicate { $0.id == id && $0.teacherId == teacherID })
         descriptor.fetchLimit = 1
         guard let record = try modelContext.fetch(descriptor).first else { throw TrackingError.sessionNotFound }
         return record
     }
 
-    private func addSegment(id: UUID, activity: ActivityReference, record: SessionRecord, at: Date) throws {
+    func addSegment(id: UUID, activity: ActivityReference, record: SessionRecord, at: Date) throws {
         guard try modelContext.fetchCount(FetchDescriptor<ActivitySegmentRecord>(predicate: #Predicate { $0.id == id })) == 0 else {
             throw TrackingError.invalidTransition
         }
@@ -288,7 +307,8 @@ actor SwiftDataTrackingRepository: TrackingRepository {
         pause.endedAt = at
     }
 
-    private func append(_ event: ActivityEvent, to record: SessionRecord, at: Date) throws {
+    @discardableResult
+    func append(_ event: ActivityEvent, to record: SessionRecord, at: Date) throws -> UUID {
         let states = try modelContext.fetch(FetchDescriptor<DeviceStateRecord>())
         guard states.count <= 1 else { throw TrackingError.invalidStoredData }
         let device: DeviceStateRecord
@@ -299,6 +319,7 @@ actor SwiftDataTrackingRepository: TrackingRepository {
                                           deviceID: device.deviceId, sequence: device.nextSequenceNumber, at: at, event: event)
         device.nextSequenceNumber += 1
         modelContext.insert(event)
+        return event.id
     }
 
     private func domain(_ record: SessionRecord) throws -> ActivitySession {

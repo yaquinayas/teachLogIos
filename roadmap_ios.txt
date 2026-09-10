@@ -428,14 +428,15 @@ Cubrir ausencia de catálogo en caché sin inventar actividades para iniciar off
 S06 — Historial y detalle con caché remota
 Dependencias: S05 y D03.
 Trabajo:
-- GET activity-sessions con limit/offset y filtros técnicos necesarios
+✅ GET activity-sessions con limit/offset y filtros técnicos necesarios
   (state, academic_period_id, course_id, group_id, teaching_context_id,
   started_from, started_to; combinación AND, sin añadir filtros UI avanzados);
   GET activity-sessions/{session_id}; estados Started/Paused/Completed/Cancelled.
-- Persistir listado/detalle y reconstruir pausas desde eventos; conservar
+✅ Persistir listado/detalle y reconstruir pausas desde eventos; conservar
   trabajo pendiente al reconciliar versiones/remoto, sin sobreescritura ciega.
-- Historial agrupado por fecha, duración, actividades, clasificación y sync.
-- Detalle y acción Completar; snapshots académicos y datos ausentes controlados.
+✅ Historial agrupado por fecha, duración, actividades, clasificación y sync.
+✅ Detalle de lectura; snapshots académicos y datos ausentes controlados.
+[ ] Acción Completar, dependiente del editor reutilizable S07.
 Salida: historial utilizable offline tras carga, paginación sin duplicados,
 duraciones excluyen pausas y ninguna fuga entre cuentas.
 Áreas: teachLog/Presentation/History/, Home/, Domain/, Data/, Network/,
@@ -673,8 +674,11 @@ S03 EN CURSO — Login y onboarding.
 S04 EN CURSO — Persistencia y eventos; base transaccional y emisor probados.
 S05 EN CURSO — Restauración autenticada y ciclo UI offline probados;
 accesibilidad y escenarios adicionales pendientes.
-S06 EN CURSO — Historial local/remoto paginado y detalle; conciliación pendiente.
-S07 PENDIENTE — Editor y corrección; cierre de rango depende de S08.
+S06 EN CURSO — Historial local/remoto, detalle y conciliación con ACK y evidencia
+remota implementados; acción Completar dependiente de S07.
+S07 EN CURSO — Validador, distribución, persistencia y preparación atómica
+DRAFT -> PREPARED implementados. Interfaz y nueva edición tras ACK pendientes.
+Corrección del rango depende de S08.
 S08 PENDIENTE — Retrospectivo, conflictos y recuperación.
 S09 PENDIENTE — Sugerencias y Perfil.
 S10 PENDIENTE — Sincronización oportunista.
@@ -1134,3 +1138,201 @@ ITERACIÓN PEQUEÑA — 2026-09-09 — FINALIZACIÓN REMOTA S06
    /private/tmp/teachlog-reconcile-tests.log. git diff --check sin errores.
    No se repitieron suite completa, UI ni Release. Sigue pendiente conciliar
    sesiones con eventos locales confirmados y resolver conflictos explícitos.
+
+ITERACIÓN PEQUEÑA — 2026-09-09 — CONTEXTO HISTÓRICO S06
+✅ teachLog/Persistence/SwiftDataTrackingRepository.swift: conserva el snapshot
+   académico existente cuando la respuesta remota no incluye contexto completo.
+   Una respuesta con contexto sigue actualizándolo; no se inventan datos ausentes.
+✅ teachLogTests/RemoteSessionPersistenceTests.swift: versión más reciente sin
+   contexto conserva periodo/curso/grupo tras reabrir la base, sin generar outbox.
+✅ Compilación y 5 pruebas de persistencia pasan; git diff --check sin errores.
+   Log: /private/tmp/teachlog-context-tests.log. Sin suite completa, UI ni Release
+   en esta iteración. La conciliación completa de S06 continúa pendiente.
+
+CONTINUACIÓN — 2026-09-09 — CONCILIACIÓN DE EVENTOS CONFIRMADOS S06
+✅ teachLog/Domain/RemoteSessionSnapshot.swift: sesión, docente e identidades de
+   eventos obtenidos del mismo detalle remoto; no sustituyen el ACK del batch.
+✅ teachLog/Domain/TrackingRepository.swift, LiveSessionService.swift y
+   SessionHistoryRemote.swift: contratos transportan esa evidencia hasta importación.
+✅ teachLog/Data/RemoteSessionRepository.swift: conserva IDs del detalle y rechaza
+   identidades inválidas o duplicadas, además de verificar sesión y propietario.
+✅ teachLog/Data/DefaultHistoryPageLoader.swift: importa cada detalle con evidencia.
+✅ teachLog/Data/DefaultLiveSessionService.swift: consulta también el detalle de
+   una sesión creada localmente y ya sincronizada cuando active devuelve null;
+   permite recuperar su finalización remota aunque aún carezca de versión local.
+✅ teachLog/Persistence/SwiftDataTrackingRepository.swift: concilia una sesión con
+   eventos locales solo si TODOS tienen ACK accepted/ignored y aparecen en el
+   detalle. PENDING/SYNCING/ERROR conservan la sesión; IDs confirmados ausentes
+   producen error sin sobrescribir. Conserva protección de versiones y docente.
+   No borra ni reescribe IDs, secuencias, payloads ni metadatos de la outbox.
+✅ teachLogTests/SessionReconciliationTests.swift: ACK mixto accepted/ignored,
+   versión anterior, reapertura, outbox íntegra, evidencia incompleta, propietario
+   ajeno y estados no confirmados, incluidos lotes parcialmente confirmados.
+✅ teachLogTests/RemoteHistoryTests.swift: evidencia del detalle e IDs inválidos.
+✅ teachLogTests/LiveSessionSynchronizationTests.swift: ACK mediante el emisor real
+   con transporte controlado seguido de finalización remota de sesión local.
+✅ Validación: 67 pruebas unitarias en 15 suites y un ciclo UI de sesión con
+   relanzamiento offline, reanudación, finalización e historial; sin fallos.
+   xcodebuild test, Debug, iPhone 17/iOS 26.5, parallel-testing-enabled NO,
+   only-testing:teachLogTests y
+   only-testing:teachLogUITests/LiveSessionCycleUITests/testCycleSurvivesOfflineRelaunchAndCompletesPaused.
+   Log: /private/tmp/teachlog-reconciliation-final.log.
+✅ Compilación Release para simulador: xcodebuild -project teachLog.xcodeproj
+   -scheme teachLog -configuration Release -destination 'generic/platform=iOS Simulator'
+   -derivedDataPath /private/tmp/teachlog-ios-release build.
+   Log: /private/tmp/teachlog-reconciliation-release.log. git diff --check correcto.
+[ ] No se repitieron pruebas contra backend real ni auditoría manual VoiceOver;
+   esta validación de conciliación usa respuestas controladas y SwiftData real.
+[ ] Completar/editar y resolución explícita de conflictos continúan en S07/S08.
+   No se aplican correcciones automáticas cuando falta evidencia o existe conflicto.
+
+CONTINUACIÓN — 2026-09-09 — VALIDACIÓN DE BORRADORES S07
+✅ teachLog/Domain/SessionEditValidator.swift: validador puro sobre los modelos
+   existentes DraftActivityPeriod y SessionPause; sin mutar sesiones ni outbox.
+   Comprueba rangos finitos y positivos, límites globales, identidades únicas,
+   solapamientos entre actividades/pausas y cruces de actividades con pausas.
+   Lectura/corrección histórica permite huecos y periodos sin actividad.
+   Confirmación de distribución exige clasificación y cobertura completa,
+   descontando pausas y sin tolerancias que oculten pequeños huecos.
+✅ teachLog/Domain/TeachLogDomain.swift: error duplicatePeriodID para evitar que
+   dos periodos distintos se guarden con la misma identidad.
+✅ teachLogTests/SessionEditValidatorTests.swift: seis pruebas, con casos
+   parametrizados de huecos y fechas inválidas, contigüidad, pausas y duplicados.
+✅ xcodebuild test con only-testing:teachLogTests, simulador iPhone 17/iOS 26.5,
+   Debug y parallel-testing-enabled NO: 73 pruebas en 16 suites, sin fallos.
+   Log: /private/tmp/teachlog-editor-validation.log. git diff --check correcto.
+[ ] Integración en editor, distribución secuencial, borradores persistentes y
+   preparación atómica de eventos siguen pendientes. No hay nueva pantalla aún.
+   No se repitieron UI, Release ni backend real: cambio limitado al dominio.
+
+CONTINUACIÓN — 2026-09-09 — DISTRIBUCIÓN SECUENCIAL S07
+✅ teachLog/Domain/PeriodDistributionDraft.swift: copia independiente de un periodo
+   original, con límites fijos e identidad inicial conservada. Permite reducir
+   la última actividad, agregar otra contigua con el tiempo restante, reasignar
+   solo la última y eliminarla devolviendo todo el tiempo a la anterior.
+   Confirmar usa SessionEditValidator y exige clasificación completa. Cancelar
+   la copia no cambia el borrador padre ni la sesión; no genera eventos.
+✅ teachLogTests/PeriodDistributionDraftTests.swift: seis pruebas de división,
+   devolución del tiempo, identidad, clasificación obligatoria, operaciones
+   inválidas sin mutación, cancelación y bloqueo de actividades anteriores.
+✅ xcodebuild test, only-testing:teachLogTests, iPhone 17/iOS 26.5, Debug y
+   parallel-testing-enabled NO: 79 pruebas en 17 suites pasan.
+   Log: /private/tmp/teachlog-distribution-tests.log. git diff --check correcto.
+[ ] Pendientes: interfaz del editor, validación del periodo focalizado contra
+   pausas de la sesión, persistencia de borradores y preparación de eventos.
+   El tipo representa un periodo ininterrumpido; el editor deberá validar su
+   selección contra la sesión completa con SessionEditValidator.
+   No se repitieron UI, Release ni backend real: incremento limitado al dominio.
+
+CONTINUACIÓN — 2026-09-09 — BORRADOR DE SESIÓN COMPLETA S07
+✅ teachLog/Domain/SessionEditDraft.swift: construye el borrador de una sesión
+   finalizada manteniendo rango, pausas, contexto, versión e identidades de sus
+   actividades. Representa huecos activos como periodos sin clasificar únicamente
+   en el borrador, separados por pausas; no crea segmentos ficticios persistidos.
+   Abre distribuciones por identidad y confirma su reemplazo tras validar la
+   sesión completa. Rechaza distribuciones obsoletas y conserva otros periodos.
+✅ teachLogTests/SessionEditDraftTests.swift: seis pruebas de huecos y pausas,
+   identidades, confirmación focalizada, rechazo atómico de cambios incompletos
+   u obsoletos, periodos desconocidos y estados de sesión no editables.
+✅ xcodebuild test, only-testing:teachLogTests, iPhone 17/iOS 26.5, Debug y
+   parallel-testing-enabled NO: 85 pruebas en 18 suites pasan.
+   Log: /private/tmp/teachlog-session-draft-tests.log. git diff --check correcto.
+[ ] Continúan pendientes la interfaz, persistencia de borradores, preparación
+   atómica y envío de eventos. No se modifican sesiones ni outbox en este paso.
+   No se repitieron UI, Release ni backend real: cambios limitados al dominio.
+
+CONTINUACIÓN — 2026-09-09 — PERSISTENCIA DE BORRADORES S07
+✅ teachLog/Domain/SessionEditDraftRepository.swift: guardar, recuperar y descartar
+   borradores por sesión/docente; contrato independiente de SwiftData.
+✅ teachLog/Domain/SessionEditDraft.swift: restauración validada conservando IDs
+   y cobertura de todos los intervalos activos, incluidos los no clasificados.
+✅ teachLog/Persistence/SessionEditDraftRecords.swift y TeachLogPersistence.swift:
+   modelos documentados SessionEditDraftRecord/DraftActivityPeriodRecord, relación
+   en cascada, claves compuestas y snapshot original para detectar cambios.
+✅ teachLog/Persistence/SwiftDataSessionEditDraftRepository.swift: implementación
+   en el actor de tracking existente. Guarda DRAFT atómicamente, comprueba dueño
+   y sesión original vigente, conserva un borrador obsoleto para recuperación y
+   permite descartarlo sin modificar sesión ni outbox. Bloquea modificación o
+   descarte de estados distintos de DRAFT; no prepara ni envía eventos todavía.
+✅ teachLogTests/SessionEditDraftPersistenceTests.swift: reapertura, guardado
+   repetido, aislamiento por docente, descarte en cascada, sesión/outbox intactas,
+   rechazo por cambio de versión y migración desde el esquema anterior conservando
+   tracking y permitiendo guardar un borrador en la base migrada.
+✅ xcodebuild test, only-testing:teachLogTests, iPhone 17/iOS 26.5, Debug y
+   parallel-testing-enabled NO: 88 pruebas en 19 suites pasan.
+   Log: /private/tmp/teachlog-draft-persistence-tests.log. git diff --check correcto.
+[ ] Interfaz, composición del flujo y transición DRAFT -> PREPARED con eventos
+   atómicos pendientes. UI, Release y backend real no se repitieron en este paso.
+
+ITERACIÓN MÍNIMA — 2026-09-09 — PROTECCIÓN PREPARED S07
+✅ teachLogTests/SessionEditDraftPersistenceTests.swift: comprueba tras reapertura
+   que guardar, descartar y abrir como editable un borrador PREPARED producen
+   draftAlreadyPrepared. Conserva estado, batchId, snapshot, updatedAt,
+   identidades de periodos, sesión y outbox. Estado sembrado solo en la prueba;
+   no implementa aún la transición ni generación de eventos.
+✅ xcodebuild test, only-testing:teachLogTests/SessionEditDraftPersistenceTests:
+   cuatro pruebas pasan, incluida migración. git diff --check correcto.
+   Log: /private/tmp/teachlog-prepared-guard-tests.log.
+   No se repitieron suite completa, UI, Release ni backend real.
+[ ] S07: interfaz y preparación atómica de eventos continúan pendientes.
+
+CONTINUACIÓN — 2026-09-09 — PREPARACIÓN ATÓMICA DE EDICIONES S07
+✅ teachLog/Domain/SessionEditPlan.swift: deriva ActivityEdited/ActivityDeleted
+   de un borrador validado con rango y pausas fijos. Omite cambios inexistentes
+   y periodos no clasificados. Ordena eliminaciones y ediciones por dependencias
+   para no producir solapamientos en estados intermedios; ciclos sin orden seguro
+   se rechazan, sin borrar/recrear identidades para resolverlos silenciosamente.
+✅ teachLog/Domain/SessionEditDraftRepository.swift y SessionEditDraft.swift:
+   prepareDraft y recibo estable PreparedSessionEdit (batchID/eventIDs), con error
+   draftNotFound. No introduce endpoints, notas ni modificación de rango global.
+✅ teachLog/Persistence/SessionEditDraftRecords.swift: lista opcional persistida
+   de IDs preparados. batchId del borrador identifica la preparación local y no
+   cambia con los intentos HTTP; estos conservan sus metadatos propios.
+✅ teachLog/Persistence/SwiftDataSessionEditDraftRepository.swift: comprueba docente,
+   snapshot original y timestamp; actualiza segmentos, reserva secuencias, inserta
+   eventos y marca PREPARED en una única transacción. Repetir prepareDraft tras
+   reapertura o ACK devuelve el recibo original sin crear eventos nuevos.
+✅ teachLog/Persistence/SwiftDataTrackingRepository.swift: comparte los helpers
+   transaccionales con su extensión de borradores; append devuelve la identidad
+   creada. La preparación restaura los valores originales de los segmentos en
+   memoria antes del rollback: la prueba de agotamiento de secuencias detectó
+   que rollback solo dejaba un valor modificado en la relación cacheada.
+✅ teachLogTests/SessionEditPlanTests.swift: división, orden por dependencias,
+   eliminación previa a expansión, rechazo de ciclos, no-op y huecos históricos.
+✅ teachLogTests/SessionEditPreparationTests.swift: idempotencia tras reapertura
+   y ACK, eventos/secuencias/timestamps estables, aislamiento, timestamp inválido
+   y rollback de actualización, inserción y eliminación de segmentos, incluida
+   verificación desde el mismo repositorio y desde una base reabierta.
+✅ teachLogTests/TrackingSyncTests.swift: preparación con timeout y reenvío del
+   mismo cuerpo; ACK parcial con rechazo funcional deja ERROR y no se reenvía
+   automáticamente ni se genera otra preparación.
+✅ Suite completa: 99 pruebas en 21 suites y un ciclo UI offline pasan.
+   xcodebuild test -project teachLog.xcodeproj -scheme teachLog,
+   iPhone 17/iOS 26.5, parallel-testing-enabled NO, only-testing:teachLogTests y
+   only-testing:teachLogUITests/LiveSessionCycleUITests/testCycleSurvivesOfflineRelaunchAndCompletesPaused.
+   Log: /private/tmp/teachlog-edit-preparation-final.log.
+✅ Caso adicional posterior de eliminación + rollback: cuatro pruebas de
+   SessionEditPreparationTests pasan, incluida la nueva. Solo cambió código de
+   prueba después de la suite completa. Log:
+   /private/tmp/teachlog-edit-deletion-rollback.log.
+✅ Release para simulador compila. Log:
+   /private/tmp/teachlog-edit-preparation-release.log. git diff --check correcto.
+
+VALIDACIÓN DEL BACKEND LOCAL — 2026-09-09
+✅ Cuenta de pruebas de connections.txt, credenciales leídas en ejecución sin
+   persistirlas ni imprimirlas. Se creó una única sesión RETROSPECTIVE de 60 s,
+   en un intervalo libre según historial consultado, y se dejó Completed:
+   1611f247-d496-440b-bab9-5783661d1879.
+✅ Creación: tres eventos accepted. División válida: dos ActivityEdited accepted
+   en orden (reducir original y crear contigua). Reenvío exacto: dos ignored.
+   Detalle final: cinco eventos, dos actividades contiguas, sin sesión activa.
+[ ] Discrepancia observada fuera del alcance iOS: una ActivityEdited con UUID de
+   actividad inexistente devuelve HTTP 500; el batch completo no dejó cambios.
+   Un rango invertido devuelve HTTP 400 y tampoco dejó eventos del batch.
+   No se modificó backend ni se reinterpretó 500 como rechazo funcional en iOS.
+   La aceptación parcial mediante rejected se verificó con transporte controlado;
+   estas dos peticiones reales no demostraron aceptación parcial.
+[ ] S07 sigue abierto: interfaz/composición del editor, validación contextual de
+   selección de actividades al conectar el flujo, cierre del borrador preparado
+   tras ACK para iniciar otra edición y corrección de rango/conflictos S08.
+   El recibo PREPARED actual se conserva y protege; no se elimina automáticamente.

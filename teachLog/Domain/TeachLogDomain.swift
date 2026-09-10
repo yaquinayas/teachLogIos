@@ -88,6 +88,7 @@ public struct DraftActivityPeriod: Codable, Identifiable, Hashable, Sendable {
 }
 
 public enum DraftValidationError: String, Error, Codable, Sendable {
+    case duplicatePeriodID
     case invalidSessionRange, invalidPeriodRange, periodOutsideSession
     case periodOverlap, periodOverlapsPause, invalidPauseRange
     case pauseOutsideSession, pauseOverlap, unclassifiedPeriod, unclassifiedTime

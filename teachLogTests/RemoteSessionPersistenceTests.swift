@@ -3,6 +3,33 @@ import Testing
 @testable import teachLog
 
 struct RemoteSessionPersistenceTests {
+    @Test func newerResponseWithoutContextPreservesStoredSnapshot() async throws {
+        let url = try databaseURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let original = session()
+        let context = try TeachingContext(id: #require(original.teachingContextId),
+            period: .init(id: UUID(), code: "2026B", label: "Segundo semestre",
+                startDate: AcademicDate("2026-07-01"), endDate: AcademicDate("2026-12-31")),
+            course: .init(id: UUID(), code: "PG", name: "Programación"),
+            group: .init(id: UUID(), code: "A", name: "Grupo A"))
+        func snapshot(version: Int64, context: TeachingContext?) -> ActivitySession {
+            .init(id: original.id, captureMode: original.captureMode, state: original.state,
+                startedAt: original.startedAt, endedAt: nil, segments: original.segments,
+                pauses: [], version: version, teachingContextId: original.teachingContextId,
+                teachingContext: context)
+        }
+        do {
+            let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
+            try await repository.importRemote(snapshot(version: 2, context: context), teacherID: teacher)
+            try await repository.importRemote(snapshot(version: 3, context: nil), teacherID: teacher)
+        }
+        let reopened = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
+        let restored = try await reopened.session(id: original.id, teacherID: teacher)
+        #expect(restored.version == 3)
+        #expect(restored.teachingContext == context)
+        #expect(try await reopened.pendingEvents(teacherID: teacher, limit: 100).isEmpty)
+    }
+
     @Test func olderOrMissingVersionCannotReplaceImportedSession() async throws {
         let url = try databaseURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

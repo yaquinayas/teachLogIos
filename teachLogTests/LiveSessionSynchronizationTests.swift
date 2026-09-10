@@ -23,17 +23,54 @@ private actor LiveSyncTransport: HTTPTransport {
 }
 
 private struct LiveSyncRemote: RemoteSessions {
-    func active() async throws -> ActivitySession? { nil }
-    func detail(id: UUID) async throws -> ActivitySession { throw TrackingError.sessionNotFound }
+    func active() async throws -> RemoteSessionSnapshot? { nil }
+    func detail(id: UUID) async throws -> RemoteSessionSnapshot { throw TrackingError.sessionNotFound }
 }
 
 struct LiveSessionSynchronizationTests {
+    @Test func acknowledgedLocalSessionReceivesRemoteCompletion() async throws {
+        struct Remote: RemoteSessions {
+            let snapshot: RemoteSessionSnapshot
+            func active() async throws -> RemoteSessionSnapshot? { nil }
+            func detail(id: UUID) async throws -> RemoteSessionSnapshot {
+                #expect(id == snapshot.session.id)
+                return snapshot
+            }
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("local-reconcile-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store"))
+        let repository = SwiftDataTrackingRepository(modelContainer: container)
+        let base = URL(string: "https://example.com")!
+        let auth = DefaultAuthenticationRepository(store: LiveSyncCredentials(), transport: LiveSyncTransport(), authBaseURL: base)
+        let teacher = try await auth.teacherID(), start = Date(timeIntervalSince1970: 1_789_000_000)
+        let local = try await repository.start(teacherID: teacher, contextID: UUID(), activity: .init(id: UUID(), name: "Preparación"), at: start)
+        let ids = Set(try await repository.pendingEvents(teacherID: teacher, limit: 100).map(\.id))
+        let completed = ActivitySession(id: local.id, captureMode: .live, state: .completed, startedAt: start,
+            endedAt: start.addingTimeInterval(60), segments: [], pauses: [], version: 3,
+            teachingContextId: local.teachingContextId, teachingContext: nil)
+        let service = DefaultLiveSessionService(teacherID: teacher, authentication: auth, tracking: repository,
+            cache: SwiftDataCatalogCache(modelContainer: container),
+            remote: Remote(snapshot: .init(session: completed, teacherID: teacher, recordedEventIDs: ids)),
+            sync: TrackingSyncService(repository: repository, authentication: auth, baseURL: base))
+        try await service.synchronize()
+        #expect(try await repository.session(id: local.id, teacherID: teacher).version == nil)
+        try await service.refreshRemote()
+        #expect(try await repository.session(id: local.id, teacherID: teacher) == completed)
+        #expect(try await repository.activeSession(teacherID: teacher) == nil)
+        #expect(try await repository.syncState(sessionID: local.id, teacherID: teacher) == .synced)
+    }
+
     @Test(arguments: [false, true])
     func remoteCompletionUpdatesImportedSessionButPreservesLocalEdits(_ edited: Bool) async throws {
         struct Remote: RemoteSessions {
             let completed: ActivitySession
-            func active() async throws -> ActivitySession? { nil }
-            func detail(id: UUID) async throws -> ActivitySession { completed }
+            let teacherID: UUID
+            func active() async throws -> RemoteSessionSnapshot? { nil }
+            func detail(id: UUID) async throws -> RemoteSessionSnapshot {
+                .init(session: completed, teacherID: teacherID, recordedEventIDs: [])
+            }
         }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("live-reconcile-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -52,7 +89,7 @@ struct LiveSessionSynchronizationTests {
             endedAt: start.addingTimeInterval(60), segments: [], pauses: [], version: 3, teachingContextId: context, teachingContext: nil)
         let before = try await repository.pendingEvents(teacherID: teacher, limit: 100)
         let service = DefaultLiveSessionService(teacherID: teacher, authentication: auth, tracking: repository,
-            cache: SwiftDataCatalogCache(modelContainer: container), remote: Remote(completed: completed),
+            cache: SwiftDataCatalogCache(modelContainer: container), remote: Remote(completed: completed, teacherID: teacher),
             sync: TrackingSyncService(repository: repository, authentication: auth, baseURL: base))
         try await service.refreshRemote()
         let result = try await repository.session(id: id, teacherID: teacher)

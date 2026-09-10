@@ -21,8 +21,8 @@ public protocol LiveSessionService: Sendable {
 }
 
 public protocol RemoteSessions: Sendable {
-    func active() async throws -> ActivitySession?
-    func detail(id: UUID) async throws -> ActivitySession
+    func active() async throws -> RemoteSessionSnapshot?
+    func detail(id: UUID) async throws -> RemoteSessionSnapshot
 }
 
 public enum LiveSessionError: Error {

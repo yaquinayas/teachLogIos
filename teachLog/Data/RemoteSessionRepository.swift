@@ -7,13 +7,13 @@ actor DefaultRemoteSessionRepository: RemoteSessions, SessionHistoryRemote {
     init(authentication: DefaultAuthenticationRepository, baseURL: URL, teacherID: UUID) {
         self.authentication = authentication; self.baseURL = baseURL; self.teacherID = teacherID
     }
-    func active() async throws -> ActivitySession? {
+    func active() async throws -> RemoteSessionSnapshot? {
         struct Identity: Decodable { let id: UUID }
         let data = try await get("activity-sessions/active")
         guard let identity = try BackendJSON.decoder().decode(Identity?.self, from: data) else { return nil }
         return try await detail(id: identity.id)
     }
-    func page(limit: Int, offset: Int, filter: SessionHistoryFilter) async throws -> [ActivitySession] {
+    func page(limit: Int, offset: Int, filter: SessionHistoryFilter) async throws -> [RemoteSessionSnapshot] {
         guard (1...100).contains(limit), offset >= 0 else { throw SessionHistoryError.invalidPagination }
         guard [filter.startedFrom, filter.startedTo].compactMap({ $0 }).allSatisfy({ $0.timeIntervalSince1970.isFinite }) else {
             throw SessionHistoryError.invalidDateRange
@@ -43,18 +43,27 @@ actor DefaultRemoteSessionRepository: RemoteSessions, SessionHistoryRemote {
         let response = try await authentication.sendAuthorized(request, teacherID: teacherID)
         let identities = try BackendJSON.decoder().decode([Identity].self, from: response.data)
         guard identities.count <= limit, Set(identities.map(\.id)).count == identities.count else { throw HTTPError.invalidResponse }
-        var sessions: [ActivitySession] = []
+        var sessions: [RemoteSessionSnapshot] = []
         for identity in identities {
             try Task.checkCancellation()
             sessions.append(try await detail(id: identity.id))
         }
         return sessions
     }
-    func detail(id: UUID) async throws -> ActivitySession {
+    func detail(id: UUID) async throws -> RemoteSessionSnapshot {
         let data = try await get("activity-sessions/\(id.uuidString.lowercased())")
         let dto = try BackendJSON.decoder().decode(ActivitySessionDetailDTO.self, from: data)
         guard UUID(uuidString: dto.id) == id, UUID(uuidString: dto.teacherId) == teacherID else { throw AuthenticationError.sessionChanged }
-        return try Self.map(dto)
+        return try Self.snapshot(dto)
+    }
+    static func snapshot(_ dto: ActivitySessionDetailDTO) throws -> RemoteSessionSnapshot {
+        guard let teacher = UUID(uuidString: dto.teacherId) else { throw TrackingError.invalidStoredData }
+        let ids = try dto.events.map { event in
+            guard let id = UUID(uuidString: event.id) else { throw TrackingError.invalidStoredData }
+            return id
+        }
+        guard Set(ids).count == ids.count else { throw TrackingError.invalidStoredData }
+        return RemoteSessionSnapshot(session: try map(dto), teacherID: teacher, recordedEventIDs: Set(ids))
     }
     private func get(_ path: String) async throws -> Data {
         var request = URLRequest(url: baseURL.appendingPathComponent(path)); request.timeoutInterval = 10

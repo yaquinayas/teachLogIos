@@ -1,0 +1,49 @@
+import Foundation
+
+public enum SessionEditPlanError: Error, Equatable {
+    case noChanges
+    case unsafeEventOrder
+}
+
+/// Orders fixed-range edits without relying on atomic execution of the remote batch.
+public struct SessionEditPlan: Sendable {
+    public let segments: [ActivitySegment]
+    public let events: [ActivityEvent]
+
+    public init(draft: SessionEditDraft) throws {
+        let validated = try SessionEditDraft(restoring: draft.original, periods: draft.periods)
+        let sessionID = validated.original.id
+        let target = validated.periods.compactMap { period -> ActivitySegment? in
+            guard let activity = period.activity else { return nil }
+            return .init(id: period.id, sessionId: sessionID, activity: activity,
+                startedAt: period.startedAt, endedAt: period.endedAt)
+        }
+        var current = Dictionary(uniqueKeysWithValues: validated.original.segments.map { ($0.id, $0) })
+        let targetIDs = Set(target.map(\.id))
+        var ordered: [ActivityEvent] = []
+        for old in validated.original.segments.sorted(by: { $0.startedAt < $1.startedAt }) where !targetIDs.contains(old.id) {
+            ordered.append(.activityDeleted(segmentId: old.id))
+            current.removeValue(forKey: old.id)
+        }
+        var remaining = target.filter { segment in
+            guard let old = current[segment.id] else { return true }
+            return old.activity.id != segment.activity.id || old.startedAt != segment.startedAt || old.endedAt != segment.endedAt
+        }
+        while !remaining.isEmpty {
+            guard let index = remaining.firstIndex(where: { candidate in
+                !current.values.contains { other in
+                    other.id != candidate.id && max(other.startedAt, candidate.startedAt)
+                        < min(other.endedAt ?? .distantFuture, candidate.endedAt ?? .distantFuture)
+                }
+            }) else { throw SessionEditPlanError.unsafeEventOrder }
+            let segment = remaining.remove(at: index)
+            guard let end = segment.endedAt else { throw DraftValidationError.invalidPeriodRange }
+            ordered.append(.activityEdited(segmentId: segment.id, activityDefinitionId: segment.activity.id,
+                startedAt: segment.startedAt, endedAt: end))
+            current[segment.id] = segment
+        }
+        guard !ordered.isEmpty else { throw SessionEditPlanError.noChanges }
+        segments = target
+        events = ordered
+    }
+}

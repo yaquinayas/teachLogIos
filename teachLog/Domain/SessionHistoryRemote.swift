@@ -13,11 +13,11 @@ struct SessionHistoryFilter: Sendable {
 }
 
 protocol SessionHistoryRemote: Sendable {
-    func page(limit: Int, offset: Int, filter: SessionHistoryFilter) async throws -> [ActivitySession]
+    func page(limit: Int, offset: Int, filter: SessionHistoryFilter) async throws -> [RemoteSessionSnapshot]
 }
 
 extension SessionHistoryRemote {
-    func page(limit: Int, offset: Int) async throws -> [ActivitySession] {
+    func page(limit: Int, offset: Int) async throws -> [RemoteSessionSnapshot] {
         try await page(limit: limit, offset: offset, filter: .init())
     }
 }

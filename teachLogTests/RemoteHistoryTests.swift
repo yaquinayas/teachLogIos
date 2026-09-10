@@ -13,8 +13,11 @@ private actor HistoryCredentials: CredentialStore {
 private actor HistoryTransport: HTTPTransport {
     let id = UUID()
     let duplicate: Bool
+    let eventIDs: [String]
     private(set) var requests: [URLRequest] = []
-    init(duplicate: Bool = false) { self.duplicate = duplicate }
+    init(duplicate: Bool = false, eventIDs: [String] = [UUID().uuidString, UUID().uuidString]) {
+        self.duplicate = duplicate; self.eventIDs = eventIDs
+    }
     func send(_ request: URLRequest) throws -> HTTPResponse {
         requests.append(request)
         if request.url?.path == "/activity-sessions" {
@@ -26,8 +29,8 @@ private actor HistoryTransport: HTTPTransport {
             teachingContextId: UUID().uuidString, period: nil, course: nil, group: nil,
             state: "Completed", captureMode: "LIVE", startedAt: start, endedAt: end, version: 2,
             segments: [], events: [
-                .init(id: UUID().uuidString, deviceId: UUID().uuidString, sequenceNumber: 1, eventType: "SessionStarted", occurredAt: start, payload: [:]),
-                .init(id: UUID().uuidString, deviceId: UUID().uuidString, sequenceNumber: 2, eventType: "SessionCompleted", occurredAt: end, payload: [:])])
+                .init(id: eventIDs[0], deviceId: UUID().uuidString, sequenceNumber: 1, eventType: "SessionStarted", occurredAt: start, payload: [:]),
+                .init(id: eventIDs[1], deviceId: UUID().uuidString, sequenceNumber: 2, eventType: "SessionCompleted", occurredAt: end, payload: [:])])
         return HTTPResponse(data: try JSONEncoder().encode(dto), statusCode: 200)
     }
 }
@@ -43,6 +46,21 @@ private actor RetryingHistoryLoader: HistoryPageLoader {
 }
 
 struct RemoteHistoryTests {
+    @Test func detailPreservesEventEvidenceAndRejectsInvalidIdentities() async throws {
+        let ids = [UUID(), UUID()]
+        let transport = HistoryTransport(eventIDs: ids.map(\.uuidString))
+        let snapshot = try await remote(transport).detail(id: transport.id)
+        #expect(snapshot.recordedEventIDs == Set(ids))
+        #expect(snapshot.teacherID == OnboardingTestFixtures.teacherID)
+        #expect(snapshot.session.id == transport.id)
+        for invalidIDs in [[ids[0].uuidString, ids[0].uuidString.lowercased()], ["invalid", ids[1].uuidString]] {
+            let invalid = HistoryTransport(eventIDs: invalidIDs)
+            await #expect(throws: TrackingError.invalidStoredData) {
+                try await remote(invalid).detail(id: invalid.id)
+            }
+        }
+    }
+
     private func remote(_ transport: HistoryTransport) -> DefaultRemoteSessionRepository {
         let base = URL(string: "https://example.com")!
         let auth = DefaultAuthenticationRepository(store: HistoryCredentials(), transport: transport, authBaseURL: base)

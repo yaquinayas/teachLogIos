@@ -1,0 +1,85 @@
+import Foundation
+import Testing
+@testable import teachLog
+
+struct PeriodDistributionDraftTests {
+    private let first = ActivityReference(id: UUID(), name: "Preparación")
+    private let second = ActivityReference(id: UUID(), name: "Evaluación")
+    private func date(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds) }
+    private func source(classified: Bool = true) -> DraftActivityPeriod {
+        .init(id: UUID(), activity: classified ? first : nil, startedAt: date(0), endedAt: date(100))
+    }
+
+    @Test func splitsContiguouslyAndPreservesOriginalIdentity() throws {
+        let original = source()
+        var draft = try PeriodDistributionDraft(period: original)
+        try draft.reduceLast(endingAt: date(40))
+        #expect(draft.remainingDuration == 60)
+        #expect(throws: DraftValidationError.unclassifiedTime) { try draft.confirmedPeriods() }
+        try draft.append(activity: second)
+        let result = try draft.confirmedPeriods()
+        #expect(result.count == 2)
+        #expect(result[0].id == original.id)
+        #expect(result[1].id != original.id)
+        #expect(result[0].endedAt == result[1].startedAt)
+        #expect(result[1].activity == second)
+        #expect(result[1].endedAt == original.endedAt)
+        #expect(draft.remainingDuration == 0)
+        #expect(draft.original == original)
+    }
+
+    @Test func removingLastRestoresAllRemainingTimeAndUnlocksPredecessor() throws {
+        var draft = try PeriodDistributionDraft(period: source())
+        try draft.reduceLast(endingAt: date(30))
+        try draft.append(activity: second)
+        try draft.reduceLast(endingAt: date(60))
+        try draft.append(activity: first)
+        try draft.reduceLast(endingAt: date(80))
+        let firstPeriod = draft.periods[0], secondID = draft.periods[1].id
+        try draft.removeLast()
+        #expect(draft.periods[0] == firstPeriod)
+        #expect(draft.periods[1].id == secondID)
+        #expect(draft.periods[1].endedAt == date(100))
+        try draft.removeLast()
+        #expect(try draft.confirmedPeriods() == [draft.original])
+    }
+
+    @Test func unclassifiedSourceMustBeAssignedBeforeConfirmation() throws {
+        var draft = try PeriodDistributionDraft(period: source(classified: false))
+        #expect(throws: DraftValidationError.unclassifiedPeriod) { try draft.confirmedPeriods() }
+        draft.assignLastActivity(second)
+        #expect(try draft.confirmedPeriods().first?.activity == second)
+        #expect(draft.original.activity == nil)
+    }
+
+    @Test func rejectedOperationsLeaveDraftUnchanged() throws {
+        var draft = try PeriodDistributionDraft(period: source())
+        let before = draft.periods
+        #expect(throws: PeriodDistributionError.noRemainingTime) { try draft.append(activity: second) }
+        #expect(throws: PeriodDistributionError.cannotRemoveOnlyPeriod) { try draft.removeLast() }
+        for end in [Double.nan, .infinity, -1, 0, 101] {
+            #expect(throws: DraftValidationError.invalidPeriodRange) { try draft.reduceLast(endingAt: date(end)) }
+        }
+        #expect(draft.periods == before)
+    }
+
+    @Test func cancellingWorkingCopyDoesNotChangeParentDraft() throws {
+        let parent = try PeriodDistributionDraft(period: source())
+        var workingCopy = parent
+        try workingCopy.reduceLast(endingAt: date(50))
+        try workingCopy.append(activity: second)
+        #expect(parent.periods == [parent.original])
+        #expect(try parent.confirmedPeriods() == [parent.original])
+        #expect(workingCopy.periods.count == 2)
+    }
+
+    @Test func onlyLastActivityCanBeReassigned() throws {
+        var draft = try PeriodDistributionDraft(period: source())
+        try draft.reduceLast(endingAt: date(50))
+        try draft.append(activity: first)
+        let locked = draft.periods[0]
+        draft.assignLastActivity(second)
+        #expect(draft.periods[0] == locked)
+        #expect(draft.periods[1].activity == second)
+    }
+}
