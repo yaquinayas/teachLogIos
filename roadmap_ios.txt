@@ -1761,3 +1761,29 @@ HITO O10/O11 — LOTES ATÓMICOS DE TRACKING
    Log: /private/tmp/teachlog-atomic-batch-tests.log. git diff --check correcto.
 [ ] Un PREPARED legado con ACK parcial anterior o más de 50 eventos se conserva
    y no se divide ni reescribe automáticamente; requiere revisión explícita.
+
+D08 — ACTUALIZACIÓN POSTERIOR DEL USUARIO
+HealthKit se implementará al final. Dudas de correspondencia con el contrato
+Health Connect centralizadas en porDefinirIos.txt. La propuesta de primera lectura
+como last_modified_at no está aprobada; no usar el mapper provisional para envíos.
+
+HITO S07/S08 — SERVICIO DE CONFLICTOS LOCAL/REMOTO
+✅ teachLog/Domain/SessionConflicts.swift: contrato, informe de verificación y
+   detección de intervalos semiabiertos; bordes contiguos no son conflicto.
+   Excluye sesión editada/canceladas; sesiones abiertas o pausadas siguen ocupadas.
+✅ teachLog/Data/DefaultSessionConflictService.swift: consulta local por docente y
+   páginas remotas de 50 con started_to, sin started_from para incluir sesiones
+   anteriores que cruzan el rango. Verifica propietario, duplicados y páginas.
+   Fallos remotos conservan conflictos encontrados y remoteVerified=false;
+   no certifica ausencia de conflictos, modifica sesiones ni genera eventos.
+✅ teachLogTests/SessionConflictTests.swift: cruces, inclusión, contigüidad,
+   exclusión, estados abiertos, datos inválidos, segunda página y fallo de red.
+✅ Suite completa: 120 pruebas/26 suites. Dos ciclos UI (sesión y editor offline)
+   correctos; Release compila. Logs: /private/tmp/teachlog-conflict-tests.log,
+   /private/tmp/teachlog-parity-ui-tests.log y /private/tmp/teachlog-parity-release.log.
+[ ] El servicio todavía no se compone con el guardado de cambios de rango ni con
+   retrospectivo; no marca completa la corrección S07 ni el sprint S08.
+[ ] Paginación por offset no ofrece snapshot transaccional del servidor: esta
+   comprobación es previa, no una garantía contra cambios remotos concurrentes.
+✅ porDefinirIos.txt creado por solicitud del usuario: HealthKit al final;
+   detalla las correspondencias contractuales pendientes sin habilitar envíos.

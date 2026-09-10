@@ -1,0 +1,44 @@
+TEACHLOG IOS — DEFINICIONES PENDIENTES
+====================================
+
+HealthKit — implementar al final por decisión del usuario
+--------------------------------------------------------
+Se acordó usar el contrato Health Connect. Este acuerdo no resuelve las
+correspondencias de plataforma siguientes. No habilitar envíos con el mapper
+provisional de iosProject/Sources/Health/HealthKitRecordMapper.swift.
+
+1. last_modified_at obligatorio
+   HealthKit no ofrece una fecha de modificación equivalente a lastModifiedTime.
+   endDate es el fin del intervalo de la muestra, no su modificación.
+   Pendiente aprobar con backend: usar primera lectura persistida por UUID,
+   inmutable en reintentos, con metadata indicando su origen, u otra política.
+
+2. Identidad y eliminación
+   Confirmar aceptación del UUID de HKSample/HKDeletedObject en el campo legado
+   health_connect_record_id y separación de identidades entre plataformas.
+   DELETE debe conservar UUID y tipo; no convertir una eliminación en UPSERT.
+
+3. Fuentes y duplicados
+   Android filtra paquetes Zepp/Mi Fitness. Definir los bundle identifiers iOS
+   permitidos y si se incluyen Apple Watch/iPhone u otras aplicaciones.
+   No asumir equivalencia entre packageName y bundleIdentifier ni deduplicar
+   muestras de fuentes distintas sin una política aprobada.
+
+4. Metadatos
+   Acordar data_origin, recording_method, device, client_record_id/version y
+   campos ausentes. No inventar versión, offset horario ni fecha de modificación.
+   Conservar intervalos y conteos originales de pasos; no agregarlos ni distribuirlos.
+
+5. Lectura y confirmación incremental
+   Mantener anchor independiente por docente/tipo. Persistir operaciones antes
+   de avanzar lectura; acordar anchor pendiente frente a anchor confirmado por
+   ACK completo, caída/reinicio, eliminación y reapertura del mismo usuario.
+   Confirmar ventana inicial de 30 días y política de retención/relectura.
+
+6. Validación de entrega
+   Requiere pruebas del contrato en backend y de HealthKit en iPhone físico,
+   incluidas fuentes reales y ejecución diferida. El simulador y una compilación
+   Release no acreditan estos comportamientos.
+
+Hasta resolver estas definiciones, continuar los hitos de tracking S07–S10.
+No correlacionar salud con sesiones docentes ni solicitar escritura HealthKit.
