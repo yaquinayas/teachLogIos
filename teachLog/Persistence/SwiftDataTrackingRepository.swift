@@ -5,6 +5,24 @@ import SwiftData
 /// and session mutations are serialized through this actor.
 @ModelActor
 actor SwiftDataTrackingRepository: TrackingRepository {
+    func discardNeverAttempted(sessionID: UUID, teacherID: UUID) throws -> Bool {
+        try transaction {
+            let session = try find(id: sessionID, teacherID: teacherID)
+            guard session.state == SessionState.started.rawValue || session.state == SessionState.paused.rawValue else {
+                throw TrackingError.invalidTransition
+            }
+            let records = try modelContext.fetch(FetchDescriptor<PendingEventRecord>(predicate: #Predicate {
+                $0.teacherId == teacherID && $0.sessionId == sessionID
+            }))
+            guard session.version == nil, !records.isEmpty,
+                  records.contains(where: { $0.eventType == "SessionStarted" }),
+                  records.allSatisfy({ $0.attemptCount == 0 && $0.lastAttemptAt == nil && $0.syncState == "PENDING" }) else { return false }
+            for record in records { modelContext.delete(record) }
+            modelContext.delete(session)
+            return true
+        }
+    }
+
     func start(teacherID: UUID, contextID: UUID, activity: ActivityReference, at: Date) throws -> ActivitySession {
         guard at.timeIntervalSince1970.isFinite else { throw TrackingError.invalidTimestamp }
         return try transaction {
@@ -186,7 +204,7 @@ actor SwiftDataTrackingRepository: TrackingRepository {
     }
 
     private func preparedGroups(teacherID: UUID) throws -> [Set<UUID>] {
-        try modelContext.fetch(FetchDescriptor<SessionEditDraftRecord>(predicate: #Predicate {
+        let edits = try modelContext.fetch(FetchDescriptor<SessionEditDraftRecord>(predicate: #Predicate {
             $0.teacherId == teacherID && $0.status == "PREPARED"
         })).map { draft in
             guard let data = draft.preparedEventIDsData else { throw TrackingError.invalidStoredData }
@@ -194,6 +212,15 @@ actor SwiftDataTrackingRepository: TrackingRepository {
             guard !ids.isEmpty, Set(ids).count == ids.count else { throw TrackingError.invalidStoredData }
             return Set(ids)
         }
+        let retrospective = try modelContext.fetch(FetchDescriptor<RetrospectiveDraftRecord>(predicate: #Predicate {
+            $0.teacherId == teacherID && $0.status == "PREPARED"
+        })).map { record -> Set<UUID> in
+            guard let data = record.eventIDsData else { throw TrackingError.invalidStoredData }
+            let ids = try JSONDecoder().decode([UUID].self, from: data)
+            guard !ids.isEmpty, Set(ids).count == ids.count else { throw TrackingError.invalidStoredData }
+            return Set(ids)
+        }
+        return edits + retrospective
     }
 
     func nextBatch(teacherID: UUID) throws -> [PendingEvent] {

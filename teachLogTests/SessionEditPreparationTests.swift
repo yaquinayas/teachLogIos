@@ -23,6 +23,28 @@ import Testing
         return draft
     }
 
+    @Test func rangePersistsAcrossRelaunchAndPreparesBoundsBeforeActivities() async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("test.store")
+        let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
+        var draft = try await seed(repository)
+        try draft.changeRange(startedAt: start.addingTimeInterval(-10), endedAt: start.addingTimeInterval(110))
+        try await repository.saveDraft(draft, teacherID: teacher)
+        let reopened = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
+        let restored = try #require(try await reopened.loadDraft(sessionID: draft.original.id, teacherID: teacher))
+        #expect(restored.startedAt == draft.startedAt && restored.endedAt == draft.endedAt)
+        #expect(restored.periods == draft.periods && restored.original == draft.original)
+        let receipt = try await reopened.prepareDraft(expectedDraft: restored, teacherID: teacher, at: start.addingTimeInterval(120))
+        let events = try await reopened.pendingEvents(teacherID: teacher, limit: 50).filter { receipt.eventIDs.contains($0.id) }
+        #expect(events.first?.payload.contractName == "SessionEdited")
+        let payload = try TrackingEventMapper.payload(try #require(events.first))
+        #expect(payload["started_at"] != nil && payload["ended_at"] != nil)
+        let saved = try await reopened.session(id: draft.original.id, teacherID: teacher)
+        #expect(saved.startedAt == restored.startedAt && saved.endedAt == restored.endedAt)
+        #expect(try await reopened.prepareDraft(sessionID: saved.id, teacherID: teacher, at: Date()) == receipt)
+    }
+
     @Test func changedDraftCannotReplaceTheDraftThatWasValidated() async throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -83,7 +105,9 @@ import Testing
         let url = directory.appendingPathComponent("test.store")
         let container = try TeachLogPersistence.makeContainer(url: url)
         let repository = SwiftDataTrackingRepository(modelContainer: container)
-        let draft = try await seed(repository)
+        var draft = try await seed(repository)
+        try draft.changeRange(startedAt: start.addingTimeInterval(-10), endedAt: start.addingTimeInterval(110))
+        try await repository.saveDraft(draft, teacherID: teacher)
         let before = try await repository.pendingEvents(teacherID: teacher, limit: 100)
         let context = ModelContext(container)
         let device = try #require(context.fetch(FetchDescriptor<DeviceStateRecord>()).first)

@@ -9,6 +9,7 @@ public protocol TrackingRepository: Sendable {
     func syncState(sessionID: UUID, teacherID: UUID) async throws -> SyncState
     func importRemote(_ session: ActivitySession, teacherID: UUID) async throws
     func importRemote(_ snapshot: RemoteSessionSnapshot, teacherID: UUID) async throws
+    func discardNeverAttempted(sessionID: UUID, teacherID: UUID) async throws -> Bool
     func nextBatch(teacherID: UUID) async throws -> [PendingEvent]
     func pendingEvents(teacherID: UUID, limit: Int) async throws -> [PendingEvent]
     func beginAttempt(teacherID: UUID, eventIDs: Set<UUID>, at: Date) async throws

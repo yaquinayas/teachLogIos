@@ -147,3 +147,59 @@ struct LiveSessionSynchronizationTests {
         #expect(try await repository.activeSession(teacherID: teacher) == session)
     }
 }
+
+extension LiveSessionSynchronizationTests {
+    @Test func recoveredCompletionUsesChosenTimeAndFailedReconciliationKeepsSession() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store"))
+        let repository = SwiftDataTrackingRepository(modelContainer: container)
+        let base = URL(string: "https://example.com")!
+        let auth = DefaultAuthenticationRepository(store: LiveSyncCredentials(), transport: LiveSyncTransport(), authBaseURL: base)
+        let teacher = try await auth.teacherID(), start = Date().addingTimeInterval(-18000)
+        let original = try await repository.start(teacherID: teacher, contextID: UUID(), activity: .init(id: UUID(), name: nil), at: start)
+        let ids = Set(try await repository.pendingEvents(teacherID: teacher, limit: 50).map(\.id))
+        try await repository.beginAttempt(teacherID: teacher, eventIDs: ids, at: Date())
+        try await repository.finishAttempt(teacherID: teacher, eventIDs: ids, functionalError: false)
+        let service = DefaultLiveSessionService(teacherID: teacher, authentication: auth, tracking: repository,
+            cache: SwiftDataCatalogCache(modelContainer: container), remote: LiveSyncRemote(),
+            sync: TrackingSyncService(repository: repository, authentication: auth, baseURL: base))
+        await #expect(throws: TrackingError.sessionNotFound) { try await service.discardRecovered() }
+        #expect(try await repository.activeSession(teacherID: teacher)?.id == original.id)
+        let end = start.addingTimeInterval(3600)
+        #expect(try await service.completeRecovered(at: end) == original.id)
+        let completed = try await repository.session(id: original.id, teacherID: teacher)
+        #expect(completed.endedAt == end && completed.state == .completed)
+        #expect(completed.activeDuration(at: Date()) == 3600)
+    }
+}
+
+extension LiveSessionSynchronizationTests {
+    @Test func attemptedRecoveryDiscardsByCancellationOnlyAfterRemoteConfirmation() async throws {
+        struct Remote: RemoteSessions {
+            let value: RemoteSessionSnapshot
+            func active() async throws -> RemoteSessionSnapshot? { value }
+            func detail(id: UUID) async throws -> RemoteSessionSnapshot { value }
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store"))
+        let repository = SwiftDataTrackingRepository(modelContainer: container), base = URL(string: "https://example.com")!
+        let auth = DefaultAuthenticationRepository(store: LiveSyncCredentials(), transport: LiveSyncTransport(), authBaseURL: base)
+        let teacher = try await auth.teacherID()
+        let session = try await repository.start(teacherID: teacher, contextID: UUID(), activity: .init(id: UUID(), name: nil), at: Date().addingTimeInterval(-18000))
+        let ids = Set(try await repository.pendingEvents(teacherID: teacher, limit: 50).map(\.id))
+        try await repository.beginAttempt(teacherID: teacher, eventIDs: ids, at: Date())
+        try await repository.finishAttempt(teacherID: teacher, eventIDs: ids, functionalError: false)
+        let service = DefaultLiveSessionService(teacherID: teacher, authentication: auth, tracking: repository,
+            cache: SwiftDataCatalogCache(modelContainer: container), remote: Remote(value: .init(session: session, teacherID: teacher, recordedEventIDs: ids)),
+            sync: TrackingSyncService(repository: repository, authentication: auth, baseURL: base))
+        try await service.discardRecovered()
+        #expect(try await repository.session(id: session.id, teacherID: teacher).state == .cancelled)
+        let events = try await repository.pendingEvents(teacherID: teacher, limit: 50)
+        #expect(Set(events.prefix(2).map(\.id)) == ids)
+        #expect(events.last?.payload.contractName == "SessionCancelled")
+    }
+}

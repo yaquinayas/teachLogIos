@@ -1,6 +1,6 @@
 import Foundation
 
-actor DefaultLiveSessionService: LiveSessionService {
+actor DefaultLiveSessionService: LiveSessionService, SessionRecovering {
     private let teacherID: UUID
     private let authentication: DefaultAuthenticationRepository
     private let tracking: any TrackingRepository
@@ -120,6 +120,29 @@ actor DefaultLiveSessionService: LiveSessionService {
         try await verifyOwner()
         _ = try await tracking.apply(payload, sessionID: session.id, teacherID: teacherID, at: Date())
     }
+    func completeRecovered(at: Date) async throws -> UUID {
+        guard !mutating else { throw LiveSessionError.operationInProgress }
+        mutating = true; defer { mutating = false }
+        try await verifyOwner()
+        guard at <= Date(), let session = try await tracking.activeSession(teacherID: teacherID) else { throw TrackingError.invalidTimestamp }
+        _ = try await tracking.apply(.sessionCompleted, sessionID: session.id, teacherID: teacherID, at: at)
+        try await verifyOwner()
+        return session.id
+    }
+    func discardRecovered() async throws {
+        guard !mutating else { throw LiveSessionError.operationInProgress }
+        mutating = true; defer { mutating = false }
+        try await verifyOwner()
+        guard let session = try await tracking.activeSession(teacherID: teacherID) else { throw TrackingError.sessionNotFound }
+        if try await tracking.discardNeverAttempted(sessionID: session.id, teacherID: teacherID) { return }
+        // An attempted upload may already exist remotely. Never physically delete it.
+        let snapshot = try await remote.detail(id: session.id)
+        try await verifyOwner()
+        guard snapshot.teacherID == teacherID, snapshot.session.id == session.id,
+              snapshot.session.state == .started || snapshot.session.state == .paused else { throw LiveSessionError.remoteConflict }
+        _ = try await tracking.apply(.sessionCancelled(reason: nil), sessionID: session.id, teacherID: teacherID, at: Date())
+    }
+
     private func validate(_ activity: ActivityDefinition, contextID: UUID) async throws {
         guard activity.isActive, activity.teachingContextId == contextID,
               let cached = try await cache.activity(id: activity.id, teacherID: teacherID, contextID: contextID), cached.isActive else {

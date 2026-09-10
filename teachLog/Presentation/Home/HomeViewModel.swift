@@ -18,12 +18,49 @@ import Observation
     private let cache: any CatalogCache
     private let teacherID: UUID
     private var enabled = true
+    var retrospective: RetrospectiveViewModel?
+    var recoveryEditor: TimeEditorViewModel?
+    private var continuedSessionID: UUID?
+    private let recoveryService: (any SessionRecovering)?
+    private let editorFactory: ((UUID) -> TimeEditorViewModel)?
+    private let retrospectiveFactory: (([TeachingContext]) -> RetrospectiveViewModel)?
 
     init(service: any LiveSessionService, contexts: any TeachingContextsRepository,
-         catalog: any ActivityCatalogRepository, cache: any CatalogCache, teacherID: UUID) {
-        self.service = service; contextsRepository = contexts; self.catalog = catalog; self.cache = cache; self.teacherID = teacherID
+         catalog: any ActivityCatalogRepository, cache: any CatalogCache, teacherID: UUID,
+         makeRetrospective: (([TeachingContext]) -> RetrospectiveViewModel)? = nil,
+         recovery: (any SessionRecovering)? = nil, makeEditor: ((UUID) -> TimeEditorViewModel)? = nil) {
+        self.service = service; contextsRepository = contexts; self.catalog = catalog; self.cache = cache; self.teacherID = teacherID; retrospectiveFactory = makeRetrospective; recoveryService = recovery; editorFactory = makeEditor
     }
-    func deactivate() { enabled = false; snapshot = nil; contexts = [] }
+    func deactivate() { enabled = false; snapshot = nil; contexts = []; retrospective?.deactivate(); retrospective = nil; recoveryEditor?.deactivate(); recoveryEditor = nil; continuedSessionID = nil }
+    var canRegisterPast: Bool { enabled && retrospectiveFactory != nil && !contexts.isEmpty }
+    func registerPast() {
+        guard canRegisterPast, !isWorking, let factory = retrospectiveFactory else { return }
+        let model = factory(contexts)
+        model.onAuthenticationLost = { [weak self] in self?.deactivate(); self?.onAuthenticationLost?() }
+        retrospective = model
+    }
+    func needsRecovery(_ session: ActivitySession, at now: Date) -> Bool {
+        enabled && recoveryService != nil && continuedSessionID != session.id && SessionRecoveryPolicy.requiresRecovery(session, at: now)
+    }
+    func continueRecovered() { continuedSessionID = snapshot?.active?.id }
+    func completeRecovered(at date: Date) async {
+        guard enabled, !isWorking, let recoveryService, let editorFactory else { return }
+        isWorking = true; errorMessage = nil; defer { isWorking = false }
+        do {
+            let id = try await recoveryService.completeRecovered(at: date)
+            try await reload()
+            guard enabled else { return }
+            let editor = editorFactory(id)
+            editor.onAuthenticationLost = { [weak self] in self?.deactivate(); self?.onAuthenticationLost?() }
+            recoveryEditor = editor
+            Task { await synchronize() }
+        } catch { handle(error) }
+    }
+    func discardRecovered() async {
+        guard let recoveryService else { return }
+        _ = await perform { try await recoveryService.discardRecovered() }
+    }
+
     func refresh() async {
         guard enabled, !isRefreshing, !isWorking else { return }
         isRefreshing = true; errorMessage = nil

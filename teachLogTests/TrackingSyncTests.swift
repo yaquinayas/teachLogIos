@@ -41,7 +41,7 @@ struct TrackingSyncTests {
     private func repository() throws -> SwiftDataTrackingRepository {
         let schema = Schema([OnboardingSubmissionRecord.self, SessionRecord.self, ActivitySegmentRecord.self,
                              SessionPauseRecord.self, PendingEventRecord.self, DeviceStateRecord.self,
-                             SessionEditDraftRecord.self, DraftActivityPeriodRecord.self])
+                             RetrospectiveDraftRecord.self, RetrospectivePeriodRecord.self, SessionEditDraftRecord.self, DraftActivityPeriodRecord.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return SwiftDataTrackingRepository(modelContainer: try ModelContainer(for: schema, configurations: [configuration]))
     }

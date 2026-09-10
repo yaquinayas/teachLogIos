@@ -18,7 +18,7 @@ import SwiftData
 
     init(key: String, draft: SessionEditDraft, teacherID: UUID, originalData: Data, endedAt: Date) {
         self.key = key; sessionId = draft.original.id; teacherId = teacherID
-        startedAt = draft.original.startedAt; self.endedAt = endedAt
+        startedAt = draft.startedAt; self.endedAt = endedAt
         self.originalData = originalData; status = "DRAFT"; updatedAt = Date()
     }
 }

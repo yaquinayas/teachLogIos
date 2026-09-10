@@ -7,6 +7,9 @@ struct HomeView: View {
     @State private var selection: HomeViewModel.Selection = .start
     @State private var picker: ActivityPickerModel?
     @State private var confirmCompletion = false
+    @State private var recoveryEnd = Date()
+    @State private var correctRecovery = false
+    @State private var discardRecovery = false
 
     var body: some View {
         List {
@@ -27,15 +30,26 @@ struct HomeView: View {
                     }
                     Text("Inicio: \(session.startedAt.formatted(date: .abbreviated, time: .shortened))")
                     Text(activityName(session)).accessibilityIdentifier("home.currentActivity")
+                    TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                        VStack(alignment: .leading, spacing: 8) {
+                        if model.needsRecovery(session, at: timeline.date) {
+                            Text("Esta sesión lleva al menos cuatro horas abierta. Revisa cómo continuar.")
+                            Button("Continuar") { model.continueRecovered() }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("recovery.continue")
+                            Button("Finalizar y corregir") { recoveryEnd = Date(); correctRecovery = true }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("recovery.complete")
+                            Button("Descartar sesión", role: .destructive) { discardRecovery = true }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("recovery.discard")
+                        } else {
                     if session.state == .paused {
                         Button("Continuar misma actividad") { Task { await model.resume() } }
-                            .disabled(session.segments.isEmpty).accessibilityIdentifier("home.resume")
-                        Button("Cambiar actividad y continuar") { open(.resume) }
+                            .disabled(session.segments.isEmpty).frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("home.resume")
+                        Button("Cambiar actividad y continuar") { open(.resume) }.frame(minHeight: 44, alignment: .leading)
                     } else {
-                        Button("Cambiar actividad") { open(.change) }
-                        Button("Pausar") { Task { await model.pause() } }.accessibilityIdentifier("home.pause")
+                        Button("Cambiar actividad") { open(.change) }.frame(minHeight: 44, alignment: .leading)
+                        Button("Pausar") { Task { await model.pause() } }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("home.pause")
                     }
-                    Button("Finalizar") { confirmCompletion = true }.accessibilityIdentifier("home.complete")
+                    Button("Finalizar") { confirmCompletion = true }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("home.complete")
+                        }
+                        }.buttonStyle(.borderless).frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     if let state = model.snapshot?.syncStates[session.id] { syncLabel(state) }
                 }
                 .disabled(model.isWorking)
@@ -46,6 +60,8 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .disabled(model.isWorking || model.contexts.isEmpty || model.snapshot == nil || model.snapshot?.remoteConflict == true)
                         .accessibilityIdentifier("home.start")
+                    Button("Registrar actividad pasada") { model.registerPast() }
+                        .disabled(!model.canRegisterPast || model.isWorking).accessibilityIdentifier("home.retrospective")
                     if model.contexts.isEmpty {
                         Text("No hay contextos docentes disponibles. Actualiza la información para consultar los asignados a tu cuenta.").foregroundStyle(.secondary)
                     }
@@ -92,6 +108,28 @@ struct HomeView: View {
             Button("Cancelar", role: .cancel) {}
             Button("Finalizar sesión") { Task { await model.complete() } }.accessibilityIdentifier("home.confirmComplete")
         } message: { Text("El tiempo registrado quedará guardado.") }
+        .alert("¿Descartar la sesión?", isPresented: $discardRecovery) {
+            Button("Cancelar", role: .cancel) {}
+            Button("Descartar", role: .destructive) { Task { await model.discardRecovered() } }
+        } message: { Text("Si hubo un intento de envío, se comprobará el servidor antes de registrar la cancelación. Sin conexión se conservará la sesión.") }
+        .sheet(isPresented: $correctRecovery) {
+            NavigationStack {
+                Form {
+                    DatePicker("Hora real de finalización", selection: $recoveryEnd, in: ...Date())
+                    Text("La hora debe ser posterior a la última actividad o pausa registrada. Después se abrirá el editor.")
+                }.navigationTitle("Finalizar y corregir")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { correctRecovery = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Finalizar") { correctRecovery = false; Task { await model.completeRecovered(at: recoveryEnd) } }
+                        }
+                    }
+            }
+        }
+        .sheet(item: $model.recoveryEditor, onDismiss: { Task { await model.refresh() } }) { editor in TimeEditorView(model: editor) }
+        .sheet(item: $model.retrospective, onDismiss: { Task { await model.refresh() } }) { model in
+            RetrospectiveView(model: model)
+        }
         .sheet(item: $picker) { picker in
             ActivityPickerView(model: picker) { await model.select($0, for: selection) }
         }

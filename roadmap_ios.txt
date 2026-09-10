@@ -1,8 +1,8 @@
 TEACHLOG — ROADMAP DE IMPLEMENTACIÓN IOS
 ======================================
 Fecha: 2026-09-09
-Estado: implementación iniciada; S00–S07 EN CURSO con validaciones parciales registradas;
-S08–S13 pendientes según sus dependencias.
+Estado: implementación iniciada; S00–S08 EN CURSO con validaciones parciales registradas;
+S09–S13 pendientes según sus dependencias.
 Alcance: paridad funcional documentada, Clean Architecture, persistencia offline,
 sincronización, accesibilidad y HealthKit sujeto a contrato aprobado.
 
@@ -699,7 +699,9 @@ S07 EN CURSO — Validador, distribución, persistencia y preparación atómica
 DRAFT -> PREPARED y cierre explícito tras ACK implementados. Primera interfaz
 desde Historial disponible con rango y pausas fijos, borrador offline y catálogo contextual.
 Corrección del rango depende de S08.
-S08 PENDIENTE — Retrospectivo, conflictos y recuperación.
+S08 EN CURSO — Retrospectivo secuencial persistente, resolución explícita de DST,
+conflictos locales/remotos paginados y recuperación desde cuatro horas implementados.
+Validación autenticada contra backend y auditoría completa de accesibilidad pendientes.
 S09 PENDIENTE — Sugerencias y Perfil.
 S10 PENDIENTE — Sincronización oportunista.
 S11 PENDIENTE — Salud; implementación condicionada al acuerdo D08.
@@ -1802,3 +1804,29 @@ HITO S07 — LÍMITES EDITABLES EN EL BORRADOR DE DOMINIO
    actuales siguen exigiendo cobertura del rango original: falta integrar los
    límites nuevos, SessionEdited y comprobación de conflictos antes del guardado.
    No se repitieron UI, Release ni backend en este incremento de dominio.
+
+HITO S08 — RETROSPECTIVO, CONFLICTOS Y RECUPERACIÓN — 2026-09-10
+✅ Registro retrospectivo continuo con contexto, fecha civil, zona horaria,
+   actividad y duración positiva; solo el último bloque permanece editable.
+✅ Detección de horas inexistentes o ambiguas por DST y elección explícita de
+   primera/segunda ocurrencia; validación inclusiva del periodo académico.
+✅ Borrador SwiftData aislado por docente y preparación atómica/idempotente de
+   SessionStarted, ActivityStarted y SessionCompleted en modo RETROSPECTIVE.
+✅ El guardado integra conflictos locales y consulta remota paginada. Sin una
+   verificación remota completa conserva el estado de revisión y no afirma que
+   el rango esté libre de conflictos.
+✅ La corrección histórica de límites usa el mismo servicio de conflictos antes
+   de preparar SessionEdited y mantiene el borrador ante error o conflicto.
+✅ Recuperación de sesión abierta desde cuatro horas: continuar, finalizar con
+   hora corregida y abrir editor, o descartar físicamente solo si ningún evento
+   fue intentado. Un timeout o intento previo conserva la sesión para conciliar.
+✅ Pruebas focalizadas de RetrospectiveDraftTests, SessionRecoveryTests,
+   SessionConflictTests y SessionEditPreparationTests: 18 ejecuciones correctas.
+✅ Suite unitaria completa: 134 pruebas en 28 suites correctas; compilación Debug
+   incluida y `git diff --check` sin errores.
+✅ UI serial: retrospectivo offline con relanzamiento/sync, el mismo flujo con
+   Dynamic Type Accessibility XXXL y recuperación con apertura del editor.
+   El primer intento UI paralelo fue interrumpido por caída del runner del
+   simulador; las repeticiones seriales pasaron.
+[ ] Validación autenticada del retrospectivo/conflictos contra Tracking real y
+   auditoría manual completa de VoiceOver, contraste y modos claro/oscuro.

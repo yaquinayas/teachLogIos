@@ -5,13 +5,13 @@ public enum SessionEditPlanError: Error, Equatable {
     case unsafeEventOrder
 }
 
-/// Orders fixed-range edits without relying on atomic execution of the remote batch.
+/// Expands bounds before activity changes and shrinks after them to keep intermediate states valid.
 public struct SessionEditPlan: Sendable {
     public let segments: [ActivitySegment]
     public let events: [ActivityEvent]
 
     public init(draft: SessionEditDraft) throws {
-        let validated = try SessionEditDraft(restoring: draft.original, periods: draft.periods)
+        let validated = try SessionEditDraft(restoring: draft.original, periods: draft.periods, startedAt: draft.startedAt, endedAt: draft.endedAt)
         let sessionID = validated.original.id
         let target = validated.periods.compactMap { period -> ActivitySegment? in
             guard let activity = period.activity else { return nil }
@@ -21,6 +21,12 @@ public struct SessionEditPlan: Sendable {
         var current = Dictionary(uniqueKeysWithValues: validated.original.segments.map { ($0.id, $0) })
         let targetIDs = Set(target.map(\.id))
         var ordered: [ActivityEvent] = []
+        guard let originalEnd = validated.original.endedAt else { throw SessionEditDraftError.sessionNotCompleted }
+        let expandedStart = min(validated.original.startedAt, validated.startedAt)
+        let expandedEnd = max(originalEnd, validated.endedAt)
+        if expandedStart != validated.original.startedAt || expandedEnd != originalEnd {
+            ordered.append(.sessionEdited(startedAt: expandedStart, endedAt: expandedEnd))
+        }
         for old in validated.original.segments.sorted(by: { $0.startedAt < $1.startedAt }) where !targetIDs.contains(old.id) {
             ordered.append(.activityDeleted(segmentId: old.id))
             current.removeValue(forKey: old.id)
@@ -41,6 +47,9 @@ public struct SessionEditPlan: Sendable {
             ordered.append(.activityEdited(segmentId: segment.id, activityDefinitionId: segment.activity.id,
                 startedAt: segment.startedAt, endedAt: end))
             current[segment.id] = segment
+        }
+        if expandedStart != validated.startedAt || expandedEnd != validated.endedAt {
+            ordered.append(.sessionEdited(startedAt: validated.startedAt, endedAt: validated.endedAt))
         }
         guard !ordered.isEmpty else { throw SessionEditPlanError.noChanges }
         segments = target

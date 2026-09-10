@@ -28,3 +28,15 @@ public protocol RemoteSessions: Sendable {
 public enum LiveSessionError: Error {
     case operationInProgress, remoteConflict, invalidSelection, sessionChanged
 }
+
+public protocol SessionRecovering: Sendable {
+    func completeRecovered(at: Date) async throws -> UUID
+    func discardRecovered() async throws
+}
+
+public enum SessionRecoveryPolicy {
+    public static func requiresRecovery(_ session: ActivitySession, at now: Date) -> Bool {
+        (session.state == .started || session.state == .paused)
+            && now.timeIntervalSince(session.startedAt) >= 4 * 60 * 60
+    }
+}

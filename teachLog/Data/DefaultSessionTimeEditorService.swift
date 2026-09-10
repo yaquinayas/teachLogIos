@@ -7,11 +7,13 @@ actor DefaultSessionTimeEditorService: SessionTimeEditing {
     private let drafts: any SessionEditDraftRepository
     private let validator: any SessionEditActivityValidator
     private let sync: TrackingSyncService
+    private let conflicts: (any SessionConflictChecking)?
 
     init(teacherID: UUID, authentication: DefaultAuthenticationRepository, tracking: any TrackingRepository,
-         drafts: any SessionEditDraftRepository, validator: any SessionEditActivityValidator, sync: TrackingSyncService) {
+         drafts: any SessionEditDraftRepository, validator: any SessionEditActivityValidator, sync: TrackingSyncService,
+         conflicts: (any SessionConflictChecking)? = nil) {
         self.teacherID = teacherID; self.authentication = authentication; self.tracking = tracking
-        self.drafts = drafts; self.validator = validator; self.sync = sync
+        self.drafts = drafts; self.validator = validator; self.sync = sync; self.conflicts = conflicts
     }
 
     private func verifyOwner() async throws {
@@ -51,6 +53,12 @@ actor DefaultSessionTimeEditorService: SessionTimeEditing {
 
     func prepare(_ draft: SessionEditDraft) async throws -> PreparedSessionEdit {
         try await verifyOwner()
+        if draft.startedAt != draft.original.startedAt || draft.endedAt != draft.original.endedAt {
+            guard let conflicts else { throw SessionConflictError.verificationUnavailable }
+            let report = try await conflicts.check(startedAt: draft.startedAt, endedAt: draft.endedAt, excluding: draft.original.id)
+            guard report.sessions.isEmpty else { throw SessionConflictError.conflictingSessions(report.sessions) }
+            guard report.canProceed else { throw SessionConflictError.verificationUnavailable }
+        }
         try await validator.validate(draft, teacherID: teacherID)
         try await verifyOwner()
         let receipt = try await drafts.prepareDraft(expectedDraft: draft, teacherID: teacherID, at: Date())

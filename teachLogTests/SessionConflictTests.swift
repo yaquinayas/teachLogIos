@@ -28,6 +28,7 @@ struct SessionConflictTests {
             try SessionConflictDetector.conflicts(startedAt: date(20), endedAt: date(30), excluding: nil, sessions: [session(0, nil)])
         }
         #expect(!SessionConflictReport(sessions: [], remoteVerified: false).canProceed)
+        #expect(SessionConflictReport(sessions: [], remoteVerified: false, offlineCommitAllowed: true).canProceed)
     }
 }
 
@@ -70,6 +71,7 @@ extension SessionConflictTests {
         let service = DefaultSessionConflictService(teacherID: teacher, authentication: auth, tracking: repository, remote: remote)
         let report = try await service.check(startedAt: date(20), endedAt: date(30), excluding: nil)
         #expect(report.remoteVerified == !failSecond)
+        #expect(report.offlineCommitAllowed == failSecond)
         #expect(report.sessions.contains { $0.id == local.id })
         #expect(report.sessions.contains { $0.id == crossing.id } == !failSecond)
         #expect(await remote.offsets == [0, 50])

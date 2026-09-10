@@ -44,7 +44,8 @@ actor DefaultSessionConflictService: SessionConflictChecking {
         } catch {
             try await verifyOwner()
             if error is AuthenticationError || (error as? HTTPError) == .status(401) { throw error }
-            return .init(sessions: found.values.sorted { $0.startedAt < $1.startedAt }, remoteVerified: false)
+            return .init(sessions: found.values.sorted { $0.startedAt < $1.startedAt }, remoteVerified: false,
+                         offlineCommitAllowed: (error as? URLError).map { [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains($0.code) } ?? false)
         }
         try await verifyOwner()
         return .init(sessions: found.values.sorted { $0.startedAt < $1.startedAt }, remoteVerified: true)

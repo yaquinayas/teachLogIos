@@ -3,10 +3,14 @@ import Foundation
 struct SessionConflictReport: Sendable {
     let sessions: [ActivitySession]
     let remoteVerified: Bool
-    var canProceed: Bool { remoteVerified && sessions.isEmpty }
+    var offlineCommitAllowed: Bool = false
+    var canProceed: Bool { (remoteVerified || offlineCommitAllowed) && sessions.isEmpty }
 }
 
-enum SessionConflictError: Error { case invalidRange, invalidSession, incompletePage }
+enum SessionConflictError: Error, Equatable {
+    case invalidRange, invalidSession, incompletePage, overlap, verificationUnavailable
+    case conflictingSessions([ActivitySession])
+}
 
 protocol SessionConflictChecking: Sendable {
     func check(startedAt: Date, endedAt: Date, excluding sessionID: UUID?) async throws -> SessionConflictReport

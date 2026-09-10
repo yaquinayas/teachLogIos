@@ -84,20 +84,23 @@ public struct SessionEditDraft: Sendable {
         return try PeriodDistributionDraft(period: period)
     }
 
-    public init(restoring session: ActivitySession, periods: [DraftActivityPeriod]) throws {
+    public init(restoring session: ActivitySession, periods: [DraftActivityPeriod],
+                startedAt start: Date? = nil, endedAt finish: Date? = nil) throws {
         try self.init(session: session)
-        guard let end = session.endedAt else { throw SessionEditDraftError.sessionNotCompleted }
-        try SessionEditValidator.validate(startedAt: session.startedAt, endedAt: end,
+        let start = start ?? session.startedAt
+        let end = finish ?? self.endedAt
+        try SessionEditValidator.validate(startedAt: start, endedAt: end,
             periods: periods, pauses: session.pauses, requiresCompleteClassification: false)
         let coverage = (periods.map { (start: $0.startedAt, end: $0.endedAt) }
             + session.pauses.compactMap { pause in pause.endedAt.map { (start: pause.startedAt, end: $0) } })
             .sorted { $0.start < $1.start }
-        var cursor = session.startedAt
+        var cursor = start
         for interval in coverage {
             guard interval.start == cursor else { throw DraftValidationError.unclassifiedTime }
             cursor = interval.end
         }
         guard cursor == end else { throw DraftValidationError.unclassifiedTime }
+        self.startedAt = start; self.endedAt = end
         self.periods = periods.sorted { $0.startedAt < $1.startedAt }
     }
 

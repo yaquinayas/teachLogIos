@@ -63,6 +63,17 @@ struct PeriodDistributionSelection: Identifiable {
             return nil
         } catch { handle(error); return sessionEditMessage(error) }
     }
+    func changeRange(startedAt: Date, endedAt: Date) async {
+        guard enabled, !isBusy, var candidate = draft else { return }
+        isBusy = true; defer { isBusy = false }
+        do {
+            guard endedAt <= Date() else { throw TrackingError.invalidTimestamp }
+            try candidate.changeRange(startedAt: startedAt, endedAt: endedAt)
+            try await service.save(candidate)
+            if enabled { draft = candidate; distribution = nil; errorMessage = nil }
+        } catch { handle(error) }
+    }
+
     func save() async {
         guard canSave, let draft else { return }
         isBusy = true; errorMessage = nil
@@ -101,6 +112,12 @@ struct PeriodDistributionSelection: Identifiable {
 
 func sessionEditMessage(_ error: Error) -> String {
     switch error {
+    case SessionConflictError.conflictingSessions(let sessions): return sessionConflictMessage(sessions)
+    case SessionConflictError.overlap: return "El horario se cruza con otra sesión. Revisa el historial y ajusta el rango."
+    case SessionConflictError.verificationUnavailable: return "No fue posible comprobar el horario. El borrador se conserva."
+    case TrackingError.invalidTimestamp: return "El horario no es válido o termina en el futuro."
+    case DraftValidationError.periodOutsideSession, DraftValidationError.pauseOutsideSession:
+        return "El rango debe contener todas las actividades y pausas."
     case SessionEditDraftError.staleDraft, SessionEditDraftError.staleDistribution:
         return "El borrador cambió. Cierra y vuelve a abrir el editor antes de guardar."
     case SessionEditDraftError.staleSession:
@@ -118,4 +135,13 @@ func sessionEditMessage(_ error: Error) -> String {
         return "Hay cambios guardados pendientes de sincronización."
     default: return "No fue posible completar la operación. El registro guardado se conserva."
     }
+}
+
+func sessionConflictMessage(_ sessions: [ActivitySession], timeZoneID: String = TimeZone.current.identifier) -> String {
+    let formatter = DateFormatter(); formatter.timeZone = TimeZone(identifier: timeZoneID)
+    formatter.dateStyle = .medium; formatter.timeStyle = .short
+    let ranges = sessions.prefix(3).map { session in
+        "\(formatter.string(from: session.startedAt)) — \(session.endedAt.map { formatter.string(from: $0) } ?? "en curso")"
+    }.joined(separator: "\n")
+    return "El horario se cruza con estas sesiones:\n" + ranges + (sessions.count > 3 ? "\nY otras sesiones." : "") + "\nRevisa el historial o ajusta el horario."
 }

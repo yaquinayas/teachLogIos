@@ -1,0 +1,61 @@
+import XCTest
+
+final class RetrospectiveUITests: XCTestCase {
+    @MainActor private func tap(_ element: XCUIElement, app: XCUIApplication) {
+        if !element.waitForExistence(timeout: 8) { for _ in 0..<8 where !element.exists { app.swipeUp() } }
+        XCTAssertTrue(element.exists)
+        if element.identifier == "retro.save" { element.tap(); return }
+        for _ in 0..<24 {
+            guard element.exists else { app.swipeDown(); continue }
+            let keyboardTop = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.height
+            let upper = app.frame.height * 0.22
+            let lower = min(app.frame.height * 0.78, keyboardTop - 25)
+            let up = element.frame.midY > lower || !element.isHittable
+            if element.frame.midY >= upper && element.frame.midY <= lower && element.isHittable { break }
+            let y = up ? lower - 5 : upper + 5
+            let origin = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.9, dy: y))
+            let destination = origin.withOffset(CGVector(dx: 0, dy: up ? -60 : 60))
+            origin.press(forDuration: 0.05, thenDragTo: destination)
+        }
+        element.tap()
+    }
+    @MainActor private func replace(_ field: XCUIElement, with value: String, app: XCUIApplication) {
+        tap(field, app: app)
+        let existing = field.value as? String ?? ""
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + value)
+    }
+    @MainActor func testPastSessionDraftSurvivesOfflineRelaunchAndSyncs() throws { try runCycle(accessibility: false) }
+    @MainActor func testRetrospectiveWithAccessibilityText() throws { try runCycle(accessibility: true) }
+    @MainActor private func runCycle(accessibility: Bool) throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-live"]
+        if accessibility { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        app.launchEnvironment["TEACHLOG_UI_TEST_ID"] = UUID().uuidString
+        app.launch()
+        let open = app.buttons["home.retrospective"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: open); waitForExpectations(timeout: 10)
+        tap(open, app: app)
+        replace(app.textFields["retro.day"], with: "2026-09-01", app: app)
+        replace(app.textFields["retro.time"], with: "10:00", app: app)
+        tap(app.buttons["retro.add"], app: app)
+        tap(app.buttons["activity.11111111-1111-4111-8111-111111111111"].firstMatch, app: app)
+        tap(app.staticTexts["Preparar clase"].firstMatch, app: app)
+        let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "Retrospective draft"; screenshot.lifetime = .keepAlways; add(screenshot)
+        app.navigationBars["Actividad pasada"].buttons["Cerrar"].tap()
+        app.terminate(); app.launchArguments.append("--ui-test-offline"); app.launch()
+        tap(open, app: app)
+        tap(app.staticTexts["Preparar clase"].firstMatch, app: app)
+        tap(app.buttons["retro.save"], app: app)
+        XCTAssertTrue(app.navigationBars["Inicio"].waitForExistence(timeout: 15))
+        tap(app.staticTexts["Pendiente de sincronizar"].firstMatch, app: app)
+        app.terminate(); app.launchArguments.removeAll { $0 == "--ui-test-offline" }; app.launch()
+        tap(app.staticTexts["Sincronizada"].firstMatch, app: app)
+        app.tabBars.buttons["Historial"].tap()
+        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'history.session.'")).firstMatch, app: app)
+        tap(app.staticTexts["Finalizada"].firstMatch, app: app)
+        tap(app.staticTexts["Preparar clase"].firstMatch, app: app)
+    }
+}

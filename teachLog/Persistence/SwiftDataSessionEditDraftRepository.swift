@@ -8,7 +8,8 @@ extension SwiftDataTrackingRepository: SessionEditDraftRepository {
         guard let current = try loadDraft(sessionID: expectedDraft.original.id, teacherID: teacherID) else {
             throw SessionEditDraftError.draftNotFound
         }
-        guard current.original == expectedDraft.original, current.periods == expectedDraft.periods else {
+        guard current.original == expectedDraft.original, current.periods == expectedDraft.periods,
+              current.startedAt == expectedDraft.startedAt, current.endedAt == expectedDraft.endedAt else {
             throw SessionEditDraftError.staleDraft
         }
         return try prepareDraft(sessionID: expectedDraft.original.id, teacherID: teacherID, at: at)
@@ -60,6 +61,11 @@ extension SwiftDataTrackingRepository: SessionEditDraftRepository {
             $0.teacherId == teacherID && $0.sessionId == sessionID
         }))
         guard prior.allSatisfy({ $0.occurredAt <= at }) else { throw TrackingError.invalidTimestamp }
+        if draft.startedAt != draft.original.startedAt || draft.endedAt != draft.original.endedAt {
+            let local = try recentSessions(teacherID: teacherID, limit: Int.max)
+            guard try SessionConflictDetector.conflicts(startedAt: draft.startedAt, endedAt: draft.endedAt,
+                excluding: sessionID, sessions: local).isEmpty else { throw SessionConflictError.overlap }
+        }
         let plan = try SessionEditPlan(draft: draft)
         guard plan.events.count <= 50 else { throw TrackingError.batchTooLarge }
         let session = try find(id: sessionID, teacherID: teacherID)
@@ -75,10 +81,12 @@ extension SwiftDataTrackingRepository: SessionEditDraftRepository {
                 old.activityDefinitionId = original.activity.id; old.activityName = original.activity.name
                 old.startedAt = original.startedAt; old.endedAt = original.endedAt
             }
+            session.startedAt = draft.original.startedAt; session.endedAt = draft.original.endedAt
             session.segments = storedSegments
             record.status = "DRAFT"; record.batchId = originalBatchID
             record.preparedEventIDsData = originalEventIDsData; record.updatedAt = updatedAt
         }) {
+            session.startedAt = draft.startedAt; session.endedAt = draft.endedAt
             let targetIDs = Set(plan.segments.map(\.id))
             for old in storedSegments where !targetIDs.contains(old.id) { modelContext.delete(old) }
             for segment in plan.segments {
@@ -108,8 +116,8 @@ extension SwiftDataTrackingRepository: SessionEditDraftRepository {
             guard try session(id: draft.original.id, teacherID: teacherID) == draft.original else {
                 throw SessionEditDraftError.staleSession
             }
-            let validated = try SessionEditDraft(restoring: draft.original, periods: draft.periods)
-            guard let end = validated.original.endedAt else { throw SessionEditDraftError.sessionNotCompleted }
+            let validated = try SessionEditDraft(restoring: draft.original, periods: draft.periods, startedAt: draft.startedAt, endedAt: draft.endedAt)
+            let end = validated.endedAt
             let data = try JSONEncoder().encode(validated.original)
             let record: SessionEditDraftRecord
             if let existing = try draftRecord(sessionID: draft.original.id, teacherID: teacherID) {
@@ -120,7 +128,7 @@ extension SwiftDataTrackingRepository: SessionEditDraftRepository {
                     draft: validated, teacherID: teacherID, originalData: data, endedAt: end)
                 modelContext.insert(record)
             }
-            record.originalData = data; record.startedAt = validated.original.startedAt
+            record.originalData = data; record.startedAt = validated.startedAt
             record.endedAt = end; record.updatedAt = Date()
             for old in record.periods where !validated.periods.contains(where: { $0.id == old.id }) { modelContext.delete(old) }
             for period in validated.periods {
@@ -141,14 +149,13 @@ extension SwiftDataTrackingRepository: SessionEditDraftRepository {
         guard let record = try draftRecord(sessionID: sessionID, teacherID: teacherID) else { return nil }
         guard record.status == "DRAFT" else { throw SessionEditDraftError.draftAlreadyPrepared }
         let original = try JSONDecoder().decode(ActivitySession.self, from: record.originalData)
-        guard original.id == sessionID, record.teacherId == teacherID,
-              original.startedAt == record.startedAt, original.endedAt == record.endedAt else { throw TrackingError.invalidStoredData }
+        guard original.id == sessionID, record.teacherId == teacherID else { throw TrackingError.invalidStoredData }
         let periods = try record.periods.map { item -> DraftActivityPeriod in
             guard item.sessionId == sessionID else { throw TrackingError.invalidStoredData }
             return .init(id: item.id, activity: item.activityId.map { .init(id: $0, name: item.activityName) },
                 startedAt: item.startedAt, endedAt: item.endedAt)
         }
-        return try SessionEditDraft(restoring: original, periods: periods)
+        return try SessionEditDraft(restoring: original, periods: periods, startedAt: record.startedAt, endedAt: record.endedAt)
     }
 
     func discardDraft(sessionID: UUID, teacherID: UUID) throws {

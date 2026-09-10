@@ -71,6 +71,13 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.alerts.buttons["Finalizar sesión"].firstMatch, in: app)
         XCTAssertTrue(app.staticTexts["home.notice"].waitForExistence(timeout: 10))
         openEditor(app)
+        tap(app.buttons["editor.range"], in: app)
+        XCTAssertTrue(app.navigationBars["Cambiar horario"].waitForExistence(timeout: 10))
+        let rangeScreenshot = XCTAttachment(screenshot: app.screenshot())
+        rangeScreenshot.name = "Range editor"
+        rangeScreenshot.lifetime = .keepAlways
+        add(rangeScreenshot)
+        app.navigationBars["Cambiar horario"].buttons["Cancelar"].tap()
         splitFirstPeriod(app, confirm: false)
         let periods = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'"))
         XCTAssertEqual(periods.count, 1)
