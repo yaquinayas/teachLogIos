@@ -1947,3 +1947,11 @@ AJUSTE PERFIL — CORREO DESDE JWT — 2026-09-10
    el formulario de autenticación.
 ✅ Validación: 14 pruebas unitarias de autenticación y el flujo UI de sugerencias,
    perfil y cierre de sesión completaron correctamente en iPhone 17 Simulator.
+
+HITO HOME — COMPLETAR SESIONES PENDIENTES — 2026-09-10
+✅ Las sesiones completadas con tiempo sin clasificar muestran la acción
+   “Completar” en Home y abren el editor temporal reutilizable de la sesión.
+✅ La acción valida nuevamente el estado y el tiempo pendiente antes de crear el
+   editor; al cerrarlo, Home recarga su estado.
+✅ Validación: 4 pruebas de HomeViewModel correctas en iPhone 17 Simulator;
+   compilación Debug incluida y `git diff --check` sin errores.

@@ -46,8 +46,17 @@ private actor HomeTestService: LiveSessionService {
     }
 }
 
+private actor HomeTestEditorService: SessionTimeEditing {
+    func open(sessionID: UUID) throws -> SessionTimeEditorState { throw TrackingError.sessionNotFound }
+    func save(_ draft: SessionEditDraft) {}
+    func prepare(_ draft: SessionEditDraft) throws -> PreparedSessionEdit { throw TrackingError.invalidTransition }
+    func discard(sessionID: UUID) {}
+    func synchronize() {}
+}
+
 @MainActor struct HomeViewModelTests {
     private func withModel(failure: HomeTestService.Failure,
+                           makeEditor: ((UUID) -> TimeEditorViewModel)? = nil,
                            body: (HomeViewModel, HomeTestService) async throws -> Void) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("home-tests-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -55,7 +64,8 @@ private actor HomeTestService: LiveSessionService {
         let container = try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store"))
         let service = HomeTestService(failure: failure)
         let model = HomeViewModel(service: service, contexts: HomeTestCatalog(), catalog: HomeTestCatalog(),
-                                  cache: SwiftDataCatalogCache(modelContainer: container), teacherID: UUID())
+                                  cache: SwiftDataCatalogCache(modelContainer: container), teacherID: UUID(),
+                                  makeEditor: makeEditor)
         await model.refresh()
         try await body(model, service)
         model.deactivate()
@@ -95,6 +105,22 @@ private actor HomeTestService: LiveSessionService {
             #expect(model.snapshot?.recent.first?.state == .completed)
             #expect(model.snapshot?.syncStates.values.first == .pending)
             #expect(model.errorMessage == nil)
+        }
+    }
+
+    @Test func completedUnclassifiedSessionOpensEditorFromHome() async throws {
+        var requestedID: UUID?
+        try await withModel(failure: .network, makeEditor: { id in
+            requestedID = id
+            return TimeEditorViewModel(sessionID: id, service: HomeTestEditorService(), makePicker: { _ in
+                fatalError("El selector no debe abrirse en esta prueba")
+            })
+        }) { model, _ in
+            await model.complete()
+            let sessionID = try #require(model.snapshot?.recent.first?.id)
+            model.completePending(sessionID: sessionID)
+            #expect(requestedID == sessionID)
+            #expect(model.pendingEditor?.id == sessionID)
         }
     }
 }

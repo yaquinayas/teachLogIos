@@ -83,7 +83,16 @@ struct HomeView: View {
                 if !pending.isEmpty {
                     Section("Pendientes de clasificar") {
                         ForEach(pending) { session in
-                            Text("\(session.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(duration(session.unclassifiedDuration(at: Date()))) sin clasificar")
+                            Button { model.completePending(sessionID: session.id) } label: {
+                                HStack {
+                                    Text("\(session.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(duration(session.unclassifiedDuration(at: Date()))) sin clasificar")
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text("Completar").foregroundStyle(.tint)
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("home.pending.\(session.id)")
                         }
                     }
                 }
@@ -124,6 +133,7 @@ struct HomeView: View {
             }
         }
         .sheet(item: $model.recoveryEditor, onDismiss: { Task { await model.refresh() } }) { editor in TimeEditorView(model: editor) }
+        .sheet(item: $model.pendingEditor, onDismiss: { Task { await model.refresh() } }) { editor in TimeEditorView(model: editor) }
         .sheet(item: $model.retrospective, onDismiss: { Task { await model.refresh() } }) { model in
             RetrospectiveView(model: model)
         }

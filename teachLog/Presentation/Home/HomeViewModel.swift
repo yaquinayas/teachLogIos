@@ -20,6 +20,7 @@ import Observation
     private var enabled = true
     var retrospective: RetrospectiveViewModel?
     var recoveryEditor: TimeEditorViewModel?
+    var pendingEditor: TimeEditorViewModel?
     private var continuedSessionID: UUID?
     private let recoveryService: (any SessionRecovering)?
     private let editorFactory: ((UUID) -> TimeEditorViewModel)?
@@ -33,7 +34,7 @@ import Observation
          makeSuggestions: ((UUID, [ActivityTaxonomyReference]) -> ActivitySuggestionsViewModel)? = nil) {
         self.service = service; contextsRepository = contexts; self.catalog = catalog; self.cache = cache; self.teacherID = teacherID; retrospectiveFactory = makeRetrospective; recoveryService = recovery; editorFactory = makeEditor; suggestionFactory = makeSuggestions
     }
-    func deactivate() { enabled = false; snapshot = nil; contexts = []; retrospective?.deactivate(); retrospective = nil; recoveryEditor?.deactivate(); recoveryEditor = nil; continuedSessionID = nil }
+    func deactivate() { enabled = false; snapshot = nil; contexts = []; retrospective?.deactivate(); retrospective = nil; recoveryEditor?.deactivate(); recoveryEditor = nil; pendingEditor?.deactivate(); pendingEditor = nil; continuedSessionID = nil }
     var canRegisterPast: Bool { enabled && retrospectiveFactory != nil && !contexts.isEmpty }
     func registerPast() {
         guard canRegisterPast, !isWorking, let factory = retrospectiveFactory else { return }
@@ -61,6 +62,15 @@ import Observation
     func discardRecovered() async {
         guard let recoveryService else { return }
         _ = await perform { try await recoveryService.discardRecovered() }
+    }
+    func completePending(sessionID: UUID) {
+        guard enabled, !isWorking, let editorFactory,
+              let session = snapshot?.recent.first(where: { $0.id == sessionID }),
+              session.state == .completed, session.unclassifiedDuration(at: Date()) > 0.001 else { return }
+        pendingEditor?.deactivate()
+        let editor = editorFactory(sessionID)
+        editor.onAuthenticationLost = { [weak self] in self?.deactivate(); self?.onAuthenticationLost?() }
+        pendingEditor = editor
     }
 
     func refresh() async {
