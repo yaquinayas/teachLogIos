@@ -38,8 +38,11 @@ actor SwiftDataTrackingRepository: TrackingRepository {
                 record.state = SessionState.paused.rawValue
             case .sessionResumed(let segmentID, let activityID):
                 guard state == .paused else { throw TrackingError.invalidTransition }
+                guard let resolvedActivity = activityID ?? record.segments.max(by: { $0.startedAt < $1.startedAt })?.activityDefinitionId else {
+                    throw TrackingError.invalidTransition
+                }
                 try closePause(record, at: at)
-                try addSegment(id: segmentID, activity: .init(id: activityID, name: nil), record: record, at: at)
+                try addSegment(id: segmentID, activity: .init(id: resolvedActivity, name: nil), record: record, at: at)
                 record.state = SessionState.started.rawValue
             case .activityStarted(let segmentID, let activityID):
                 guard state == .started else { throw TrackingError.invalidTransition }

@@ -9,6 +9,9 @@ import Observation
     var hasMore: Bool { localHasMore || remoteHasMore }
     private(set) var errorMessage: String?
     var onAuthenticationLost: (() -> Void)?
+    var editor: TimeEditorViewModel?
+    private let makeEditor: ((UUID) -> TimeEditorViewModel)?
+    var canEdit: Bool { enabled && makeEditor != nil }
     private let repository: any TrackingRepository
     private let teacherID: UUID
     private let cache: (any CatalogCache)?
@@ -20,11 +23,20 @@ import Observation
     private var enabled = true
 
     init(repository: any TrackingRepository, teacherID: UUID, cache: (any CatalogCache)? = nil,
-         pageLoader: (any HistoryPageLoader)? = nil) {
+         pageLoader: (any HistoryPageLoader)? = nil, makeEditor: ((UUID) -> TimeEditorViewModel)? = nil) {
         self.repository = repository; self.teacherID = teacherID; self.cache = cache
         self.pageLoader = pageLoader; remoteHasMore = pageLoader != nil
+        self.makeEditor = makeEditor
     }
-    func deactivate() { enabled = false; sessions = []; syncStates = [:]; activityNames = [:] }
+    func deactivate() { enabled = false; editor?.deactivate(); editor = nil; sessions = []; syncStates = [:]; activityNames = [:] }
+    func edit(sessionID: UUID) {
+        guard enabled, sessions.contains(where: { $0.id == sessionID && $0.state == .completed }), let makeEditor else { return }
+        editor?.deactivate()
+        let value = makeEditor(sessionID)
+        value.activityNames = activityNames
+        value.onAuthenticationLost = { [weak self] in self?.deactivate(); self?.onAuthenticationLost?() }
+        editor = value
+    }
     func load(more: Bool = false) async {
         guard enabled, !isLoading else { return }
         isLoading = true; errorMessage = nil

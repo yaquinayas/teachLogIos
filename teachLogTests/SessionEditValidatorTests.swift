@@ -3,6 +3,64 @@ import Testing
 @testable import teachLog
 
 struct SessionEditValidatorTests {
+    private func historicalSession(state: SessionState = .completed, segmentEnd: Double? = 40,
+                                   foreignSegment: Bool = false, originalEnd: Double? = 100) -> ActivitySession {
+        let id = UUID()
+        return .init(id: id, captureMode: .live, state: state,
+                     startedAt: date(0), endedAt: originalEnd.map(date),
+                     segments: [.init(id: UUID(), sessionId: foreignSegment ? UUID() : id,
+                                      activity: .init(id: UUID(), name: "Preparación"),
+                                      startedAt: date(20), endedAt: segmentEnd.map(date))],
+                     pauses: [.init(startedAt: date(50), endedAt: date(60))],
+                     version: 1, teachingContextId: UUID(), teachingContext: nil)
+    }
+
+    @Test func rangeChangeAllowsExpansionAndTrimmingOnlyUnclassifiedEdges() throws {
+        let session = historicalSession()
+        try SessionEditValidator.validateRangeChange(session: session, startedAt: date(-10), endedAt: date(120))
+        try SessionEditValidator.validateRangeChange(session: session, startedAt: date(20), endedAt: date(60))
+        #expect(session.startedAt == date(0))
+        #expect(session.endedAt == date(100))
+        #expect(session.segments[0].endedAt == date(40))
+        #expect(session.pauses[0].endedAt == date(60))
+    }
+
+    @Test func rangeChangeRejectsClippingActivitiesOrPauses() {
+        let session = historicalSession()
+        #expect(throws: DraftValidationError.periodOutsideSession) {
+            try SessionEditValidator.validateRangeChange(session: session, startedAt: date(21), endedAt: date(100))
+        }
+        #expect(throws: DraftValidationError.pauseOutsideSession) {
+            try SessionEditValidator.validateRangeChange(session: session, startedAt: date(0), endedAt: date(59))
+        }
+    }
+
+    @Test func rangeChangeRejectsCorruptSourceEvenIfNewBoundsWouldContainIt() {
+        #expect(throws: DraftValidationError.pauseOutsideSession) {
+            try SessionEditValidator.validateRangeChange(session: historicalSession(originalEnd: 45),
+                                                        startedAt: date(0), endedAt: date(100))
+        }
+        for session in [historicalSession(segmentEnd: nil), historicalSession(foreignSegment: true)] {
+            #expect(throws: DraftValidationError.invalidPeriodRange) {
+                try SessionEditValidator.validateRangeChange(session: session, startedAt: date(0), endedAt: date(100))
+            }
+        }
+    }
+
+    @Test func rangeChangeRequiresClosedCompletedSessionAndValidNewBounds() {
+        for session in [historicalSession(state: .started), historicalSession(state: .paused),
+                        historicalSession(state: .cancelled), historicalSession(originalEnd: nil)] {
+            #expect(throws: SessionEditDraftError.sessionNotCompleted) {
+                try SessionEditValidator.validateRangeChange(session: session, startedAt: date(0), endedAt: date(100))
+            }
+        }
+        for end in [Double.nan, .infinity, -.infinity, 0, -1] {
+            #expect(throws: DraftValidationError.invalidSessionRange) {
+                try SessionEditValidator.validateRangeChange(session: historicalSession(), startedAt: date(0), endedAt: date(end))
+            }
+        }
+    }
+
     private func date(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds) }
     private func period(_ start: Double, _ end: Double, classified: Bool = true, id: UUID = UUID()) -> DraftActivityPeriod {
         .init(id: id, activity: classified ? .init(id: UUID(), name: "Preparación") : nil,

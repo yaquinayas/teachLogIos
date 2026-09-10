@@ -3,11 +3,6 @@ import Foundation
 enum SessionHistoryError: Error { case invalidPagination, invalidDateRange }
 
 struct SessionHistoryFilter: Sendable {
-    var state: SessionState?
-    var academicPeriodID: UUID?
-    var courseID: UUID?
-    var groupID: UUID?
-    var teachingContextID: UUID?
     var startedFrom: Date?
     var startedTo: Date?
 }

@@ -1,7 +1,8 @@
 TEACHLOG — ROADMAP DE IMPLEMENTACIÓN IOS
 ======================================
 Fecha: 2026-09-09
-Estado: implementación iniciada; S00–S04 EN CURSO con validaciones parciales registradas.
+Estado: implementación iniciada; S00–S07 EN CURSO con validaciones parciales registradas;
+S08–S13 pendientes según sus dependencias.
 Alcance: paridad funcional documentada, Clean Architecture, persistencia offline,
 sincronización, accesibilidad y HealthKit sujeto a contrato aprobado.
 
@@ -42,7 +43,7 @@ Fuentes revisadas y uso en este roadmap:
 - iosProject/Resources/Assets.xcassets/ y sus Contents.json: catálogo, acento
   e icono AppIcon-1024.png; iosProject/Resources/icon_app.svg: fuente del arte.
 
-Estado observado:
+Estado inicial histórico (anterior a S01; no describe el código actual):
 - teachLog/teachLogApp.swift y teachLog/ContentView.swift son la plantilla SwiftUI.
 - teachLog.xcodeproj/project.pbxproj incorpora teachLog/, teachLogTests/ y
   teachLogUITests/ mediante grupos sincronizados; iosProject/ no está integrado.
@@ -151,8 +152,10 @@ D03 — Catálogo, contextos y respuestas (S00/S05/S06).
   confirma items/limit/offset; teaching_context_id obligatorio e inmutable en
   SessionStarted y presente en resumen/detalle. Catálogo con category_id/search.
   Contextos devuelve {contexts:[...]}; listados ordinarios devuelven arrays.
-  Existen GET /pedagogical-models y GET /activity-categories (model_id obligatorio).
-  Validar campos restantes con fixtures; no inventar API de conflictos.
+  Backend expone GET /pedagogical-models y GET /activity-categories, pero para
+  paridad con Android no forman parte del flujo móvil: las categorías se derivan
+  del catálogo contextual. Validar campos restantes con fixtures; no inventar
+  API de conflictos.
   Los modelos Swift con contexto opcional necesitan ajuste al integrarlos,
   conservando separadas la regla de contexto obligatorio y la de actividad.
 D04 — Reanudar sin actividad anterior (S00/S05).
@@ -162,8 +165,10 @@ D04 — Reanudar sin actividad anterior (S00/S05).
   ficticia ni imponer una selección silenciosamente para ocultar el conflicto.
 R/: Se definio que una actviidad inicia si o si con actividad. Despues de una pausa se puede reanudar con la misma o seleccionar otra. No puede ser nula
   Estado: RESUELTO por el usuario. Crear SessionStarted y ActivityStarted en una
-  transacción local, con orden cronológico/secuencia válido; reanudar siempre
-  con actividad explícita y segment_id nuevo, sea la misma actividad u otra.
+  transacción local, con orden cronológico/secuencia válido. Al continuar con la
+  misma actividad, crear `segment_id` nuevo y omitir `activity_definition_id` en
+  `SessionResumed` para que backend reutilice la anterior, igual que Android. Al
+  cambiar de actividad, enviar el nuevo `activity_definition_id` explícitamente.
   Sustituye actividad opcional de AGENTS.md §5 e instructionsIos.txt/referencias.
   Conservar capacidad de leer sesiones históricas sin clasificación; no rellenar
   automáticamente huecos existentes ni invalidar datos remotos antiguos.
@@ -185,15 +190,17 @@ D06 — Rejected y recuperación (S00/S04/S08).
   Un algoritmo antiguo deja rejected pendiente; AGENTS.md, guía iOS y modelos
   lo definen ERROR/revisión. Registrar la divergencia; el plan sigue la regla
   explícita de AGENTS.md y no reintenta rechazos funcionales automáticamente.
-  Falta criterio exacto para considerar abandonada una sesión: acordarlo antes
-  de automatizar esa detección; recuperar una sesión abierta no implica abandono.
+  El criterio Android vigente considera que una sesión abierta requiere el flujo
+  de recuperación al cumplir 4 horas desde `startedAt`. iOS debe usar el mismo
+  umbral, calculado desde timestamps persistidos, sin finalizar automáticamente.
   Un timeout no demuestra que una sesión nunca se sincronizó: verificar antes
   de eliminar localmente una sesión potencialmente aceptada por backend.
-R/ Sugiere algo
-  Propuesta PENDIENTE de aceptación para recuperación y descarte:
-  - Restaurar siempre la sesión abierta y su cronómetro al relanzar; mostrar
-    Continuar, Finalizar/corregir y Descartar sin etiquetarla automáticamente
-    como abandonada por un umbral arbitrario. No finalizar por tiempo transcurrido.
+R/ Seguir la decisión vigente de Android.
+  Estado: RESUELTO. Política de recuperación y descarte:
+  - Restaurar siempre la sesión abierta y su cronómetro al relanzar. Antes de 4
+    horas se presenta como sesión activa normal; desde las 4 horas se muestra el
+    flujo de recuperación con Continuar, Finalizar/corregir y Descartar. No
+    finalizar por tiempo transcurrido.
   - Solo permitir descarte físico si todos sus eventos nunca se intentaron enviar
     y no hay envío en curso. Si hubo intento/timeout, conservarla y reconciliar
     antes de determinar descarte local o SessionCancelled.
@@ -295,23 +302,24 @@ S04 — Parcial
 ✅ Emisor de batch con identidad/cuerpo estables después de timeout.
 ✅ accepted/ignored -> SYNCED; rejected -> ERROR; IDs ausentes -> PENDING.
 ✅ Intentos registrados y recuperación de SYNCING interrumpido.
-[ ] Integración con Home/catálogo, estados derivados de clasificación y sync en UI.
+✅ Integración con Home/catálogo y estados derivados en UI; evidencia en continuaciones.
 [ ] Paridad completa de validaciones temporales, caché remota y backend real.
 S05 — Parcial
 ✅ Consulta de catálogo por contexto, búsqueda/paginación y mapeo a dominio probados.
-[ ] Contextos docentes, caché, selector y conexión con Home.
-S06–S13 — Pendientes; consultar tareas y dependencias de cada sprint.
+✅ Contextos docentes, caché, selector y conexión con Home; pruebas registradas abajo.
+S06/S07 — En curso; ver seguimiento §7 y últimas continuaciones.
+S08–S13 — Pendientes según dependencias.
 
 
 Los sprints son incrementos verificables; no se fijan fechas ni duración sin
-capacidad de trabajo y disponibilidad de backend. Todos inician PENDIENTES.
+capacidad de trabajo y disponibilidad de backend. El estado vigente está en §7.
 Cada cierre exige los criterios propios y la definición de terminado de §5.
 
 S00 — Conciliación de contratos y base de validación
 Dependencias: ninguna.
 Trabajo:
 - Incorporar respuestas D01–D09; resolver solo pendientes necesarios para cada
-  incremento. D07/D08 quedan diferidos; D06 contiene propuesta sin aceptación.
+  incremento. D06 resuelta por auditoría Android; D07 diferida. D08 actualizada abajo.
 - Verificar D10 antes de prometer selección de contextos de periodos anteriores.
 - Identificar esquema, simuladores, SDK y pruebas existentes con Xcode.
 - Registrar requests/responses sanitizados de Auth, Forms y Tracking para tests.
@@ -365,7 +373,9 @@ Trabajo:
 - GET forms/{form_id}/last_version; formulario dinámico textfield/select según
   contrato; POST forms/{form_id}/versions/{version_id}/saveresponse.
 - Usar id de versión devuelto en la ruta y versión/form_id correctos en payload;
-  verificar metadata, componentes no soportados y respuesta de envío.
+  replicar la metadata Android vigente con `session_id = "session_test"` y
+  `device = "ios"`. El valor de plataforma cambia porque enviar `android` desde
+  iOS sería incorrecto. Verificar componentes no soportados y respuesta de envío.
 - Marcar onboarding completado solo tras envío confirmado; gestionar fallo de
   PATCH posterior sin afirmar finalización ni duplicar respuestas por descuido.
 Salida: usuario pendiente ve encuesta y completado ve Main incluso al relanzar;
@@ -385,7 +395,8 @@ Trabajo:
 - ✅ Transacción dedicada para sesión/segmentos/pausas + evento + reserva de
   sequenceNumber Int64 creciente; deviceId estable por instalación.
 - ✅ Emisor básico POST activity-events/batch: orden por secuencia, UUID y timestamps
-  inmutables, SessionStarted primero por occurred_at/sequence_number.
+  inmutables, SessionStarted primero por occurred_at/sequence_number y máximo 50
+  eventos por envío, igual que Android.
 - ✅ accepted/ignored -> SYNCED; rejected funcional -> ERROR; ausentes y fallos
   recuperables -> PENDING. Confirmación transaccional y recuperación de SYNCING
   interrumpido. No enviar batch vacío ni teacher_id.
@@ -407,36 +418,42 @@ Trabajo:
 - TeachingContextRecord y ActivityDefinitionRecord con taxonomías y caducidad
   de caché explícita; no presentar sugerencias como catálogo aprobado.
 - Selector compartido desde inicio, cambio y reanudación; actividad obligatoria
-  al iniciar y al reanudar, sin actividad ficticia ni identificador nulo.
+  al iniciar. Al reanudar con la misma, omitir `activity_definition_id` y reutilizar
+  la anterior; al elegir otra, enviar su identificador. Nunca crear actividad ficticia.
 - STARTED/PAUSED/COMPLETED/CANCELLED con SessionStarted, ActivityStarted,
   SessionPaused, SessionResumed, SessionCompleted y SessionCancelled.
 - Cronómetro derivado de fechas y pausas; TimelineView solo actualiza UI.
 - Finalizar con alerta de confirmación; persistir al aceptar y mostrar mensaje
   breve accesible, sin pantalla de resumen ni editor automático.
 - Pendientes y sesiones recientes; conservar lectura de datos históricos con huecos.
-- Consultar GET activity-sessions/active al conciliar estado; no duplicar una
-  sesión remota ni perder trabajo local si la consulta falla.
+- Consultar GET activity-sessions/active al conciliar estado. Si no existe sesión
+  activa local y la consulta falla por conectividad, permitir iniciar offline,
+  igual que Android. Conservar el riesgo documentado de que exista una sesión
+  remota desconocida y resolverlo posteriormente al recuperar conectividad.
 Salida: ciclo funcional offline, relanzamiento exacto y reanudación conforme
 al contrato; confirmación de finalización solo después de persistencia local.
 Áreas: teachLog/Presentation/Home/, Activities/, App/, Domain/, Data/,
 Persistence/, Network/, teachLogTests/, teachLogUITests/.
-Pruebas: impedir inicio sin actividad/contexto, pausas múltiples, reanudar
-igual/distinto con actividad explícita, confirmar/cancelar alerta, finalizar
-pausada, fallo de guardado sin éxito, force quit y sesión remota activa.
+Pruebas: impedir inicio sin actividad/contexto, pausas múltiples, reanudar con la
+misma omitiendo actividad y con otra enviándola explícitamente, confirmar/cancelar
+alerta, finalizar pausada, fallo de guardado sin éxito, force quit, sesión remota
+activa e inicio offline cuando falla la comprobación remota sin sesión local.
 Cubrir ausencia de catálogo en caché sin inventar actividades para iniciar offline.
 
 S06 — Historial y detalle con caché remota
 Dependencias: S05 y D03.
 Trabajo:
-✅ GET activity-sessions con limit/offset y filtros técnicos necesarios
-  (state, academic_period_id, course_id, group_id, teaching_context_id,
-  started_from, started_to; combinación AND, sin añadir filtros UI avanzados);
-  GET activity-sessions/{session_id}; estados Started/Paused/Completed/Cancelled.
+✅ GET activity-sessions con el alcance efectivo del cliente Android: `limit` y
+  `offset` para historial; `started_from` y `started_to` únicamente para las
+  comprobaciones técnicas de solapamiento. No implementar en iOS los filtros
+  `state`, `academic_period_id`, `course_id`, `group_id` o
+  `teaching_context_id` mientras Android no los utilice. GET
+  activity-sessions/{session_id}; estados Started/Paused/Completed/Cancelled.
 ✅ Persistir listado/detalle y reconstruir pausas desde eventos; conservar
   trabajo pendiente al reconciliar versiones/remoto, sin sobreescritura ciega.
 ✅ Historial agrupado por fecha, duración, actividades, clasificación y sync.
 ✅ Detalle de lectura; snapshots académicos y datos ausentes controlados.
-[ ] Acción Completar, dependiente del editor reutilizable S07.
+✅ Acción Completar/Editar sesión conectada al editor reutilizable S07.
 Salida: historial utilizable offline tras carga, paginación sin duplicados,
 duraciones excluyen pausas y ninguna fuga entre cuentas.
 Áreas: teachLog/Presentation/History/, Home/, Domain/, Data/, Network/,
@@ -449,7 +466,7 @@ Dependencias: S06; D05.
 Trabajo:
 - Editor común para completar pendientes, recuperación y detalle, con modelos de
   presentación separados de entidades. ActivityEdited/ActivityDeleted/SessionEdited.
-- Primera entrega: rango global y pausas fijos; distribuir periodo original,
+- ✅ Primera entrega: rango global y pausas fijos; distribuir periodo original,
   reducir última actividad, agregar contigua, eliminar devolviendo duración y
   confirmar solo cuando el periodo focalizado esté totalmente clasificado.
 - Distinguir esa validación de la lectura/corrección de sesiones históricas con
@@ -487,9 +504,10 @@ Trabajo:
   y revisión sin afirmar ausencia de conflictos ni resolverlos automáticamente.
 - Detectar horas DST ambiguas/inexistentes antes de convertir a Date; conservar
   zona seleccionada e instantes absolutos ante cambios de zona del dispositivo.
-- Recuperación: continuar, finalizar/corregir hora real o descartar conforme a
-  conocimiento de sincronización. Cancelación remota solo Started/Paused;
-  una Completed no admite SessionCancelled.
+- Recuperación desde las 4 horas: continuar, finalizar/corregir hora real o
+  descartar conforme a conocimiento de sincronización. «Finalizar y corregir»
+  abre el editor temporal después de completar, igual que Android. Cancelación
+  remota solo Started/Paused; una Completed no admite SessionCancelled.
 Salida: bloque continuo válido, conflictos visibles y recuperación sin pérdida;
 finaliza también la validación de cambios de rango de S07.
 Áreas: teachLog/Presentation/Retrospective/, Recovery/, TimeEditor/, Domain/,
@@ -504,8 +522,9 @@ Trabajo:
   GET/PATCH/DELETE activity-suggestions/{id}; separar métodos en catálogo.
 - Contexto, categoría, nombre y descripción opcional; edición solo Pending.
   Crear con contexto actualmente seleccionable y categoría de modelo activo.
-  GET pedagogical-models y GET activity-categories?model_id=... para obtener
-  opciones cuando se necesiten; son rutas confirmadas, no funciones administrativas.
+  Igual que Android, obtener las categorías deduplicando `category` de las
+  actividades del catálogo contextual. No integrar GET pedagogical-models ni
+  GET activity-categories mientras no formen parte también del flujo Android.
 - Pending se elimina; Approved puede pasar a Cancelled si backend lo permite;
   tratar 409 por actividad usada; Rejected/Cancelled se conservan como historial.
 - No implementar revisión administrativa ni incorporación automática al catálogo.
@@ -675,9 +694,10 @@ S04 EN CURSO — Persistencia y eventos; base transaccional y emisor probados.
 S05 EN CURSO — Restauración autenticada y ciclo UI offline probados;
 accesibilidad y escenarios adicionales pendientes.
 S06 EN CURSO — Historial local/remoto, detalle y conciliación con ACK y evidencia
-remota implementados; acción Completar dependiente de S07.
+remota implementados; acción Completar/Editar conectada. Auditoría accesible pendiente.
 S07 EN CURSO — Validador, distribución, persistencia y preparación atómica
-DRAFT -> PREPARED implementados. Interfaz y nueva edición tras ACK pendientes.
+DRAFT -> PREPARED y cierre explícito tras ACK implementados. Primera interfaz
+desde Historial disponible con rango y pausas fijos, borrador offline y catálogo contextual.
 Corrección del rango depende de S08.
 S08 PENDIENTE — Retrospectivo, conflictos y recuperación.
 S09 PENDIENTE — Sugerencias y Perfil.
@@ -715,7 +735,8 @@ Archivos creados/modificados y finalidad:
 - teachLog/ContentView.swift: TabView Inicio/Historial/Perfil; primeras dos pestañas
   aún sin funcionalidad, Perfil permite logout. No representa S05/S06 completados.
 - teachLog/Domain/TeachLogDomain.swift: base contractual integrada; eventos nuevos
-  exigen contexto al iniciar y actividad explícita al reanudar según D03/D04.
+  exigen contexto y actividad al iniciar. Al reanudar con la misma actividad,
+  el contrato actualizado debe omitir su identificador según D04.
 - teachLog/Domain/Authentication.swift: credenciales y protocolos independientes.
 - teachLog/Domain/Onboarding.swift: formulario de dominio y protocolo de encuesta.
 - teachLog/Network/APIConfiguration.swift: URLs/formulario desde bundle, validación
@@ -843,9 +864,11 @@ solicitud explícita del usuario y no indican cierre de sprints incompletos.
   Actor único por contenedor al componer tracking; nunca un repositorio por View.
 - teachLog/Network/TrackingEventMapper.swift: nombres y claves JSON exactos,
   contexto solo en SessionStarted, fechas UTC, sin teacher_id ni notes.
-- teachLog/Data/TrackingSyncService.swift: un lote de hasta 100 eventos por intento,
-  coordinador único, orden estable, sin regenerar IDs, validación de ACK y regreso
-  a PENDING ante fallos recuperables. Registra intento antes de HTTP.
+- teachLog/Data/TrackingSyncService.swift: fue implementado inicialmente con un
+  lote de hasta 100 eventos por intento. La decisión actual exige reducirlo a 50
+  para igualar Android; el check no se considera conforme hasta modificar y probar
+  esa constante en el repositorio iOS. Conserva coordinador único, orden estable,
+  IDs y validación de ACK.
   HTTP funcionales detienen reenvío dejando ERROR; 401 usa refresh coordinado.
 - teachLogTests/AuthenticationRepositoryTests.swift: barreras controladas para
   logout durante request, refresh y guardado suspendido; comprobación de subject.
@@ -1096,19 +1119,18 @@ CONTINUACIÓN — 2026-09-09 — HISTORIAL REMOTO PAGINADO S06
    teachlog-history-remote.log, teachlog-history-authenticated.log, teachlog-release.log.
    La prueba heredada de sesión activa falló por ausencia de cronómetro: se
    confirmó GET activity-sessions/active = null. No se modificaron sesiones remotas.
-[ ] S06: filtros técnicos y conciliación completa de versiones/eventos locales.
+[ ] S06: retirar filtros que exceden Android y completar conciliación de
+   versiones/eventos locales.
    La protección actual conserva toda sesión con eventos locales, incluso ACK;
    no se considera resuelta la actualización remota de esas sesiones.
 
-CONTINUACIÓN — 2026-09-09 — FILTROS TÉCNICOS S06
-✅ teachLog/Domain/SessionHistoryRemote.swift: filtros tipados de estado, periodo,
-   curso, grupo, contexto y límites temporales; conserva consulta sin filtros.
-✅ teachLog/Data/RemoteSessionRepository.swift: parámetros del contrato combinados
-   en una consulta, estados CamelCase y fechas RFC 3339 UTC. Rechaza fechas no
-   finitas y rangos invertidos antes de acceder a red; omite valores ausentes.
-✅ teachLog/Data/DefaultHistoryPageLoader.swift: filtros inmutables por cargador,
-   usados en todas sus páginas. La interfaz actual sigue mostrando historial
-   general; no se añadieron controles de filtrado ni filtrado de la caché local.
+CONTINUACIÓN HISTÓRICA — 2026-09-09 — FILTROS TÉCNICOS S06
+[OBSOLETO] Esta implementación dejó de corresponder al alcance acordado. Se crearon filtros
+   tipados de estado, periodo, curso, grupo, contexto y límites temporales, aunque
+   Android solo usa `limit/offset` en historial y `started_from/started_to` para
+   detectar solapamientos. Para recuperar paridad, retirar esos filtros adicionales
+   del API público usado por la app y conservar únicamente el alcance Android. Las
+   pruebas históricas de esos filtros no constituyen un requisito vigente.
 ✅ teachLogTests/RemoteHistoryTests.swift: cuatro estados, parámetros combinados,
    fechas UTC, omisión de filtros y rechazo de rangos inválidos sin solicitudes.
 ✅ xcodebuild test: 59 pruebas unitarias en 14 suites pasan; git diff --check sin
@@ -1336,3 +1358,391 @@ VALIDACIÓN DEL BACKEND LOCAL — 2026-09-09
    selección de actividades al conectar el flujo, cierre del borrador preparado
    tras ACK para iniciar otra edición y corrección de rango/conflictos S08.
    El recibo PREPARED actual se conserva y protege; no se elimina automáticamente.
+
+CONTINUACIÓN — 2026-09-09 — CIERRE TRAS ACK Y SEGUNDA EDICIÓN S07
+✅ teachLog/Domain/SessionEditDraftRepository.swift: finishPreparedDraft con recibo
+   explícito de preparación. SessionEditDraft.swift: errores stalePreparation y
+   preparationNotConfirmed para distinguir recibos antiguos y ACK incompletos.
+✅ teachLog/Persistence/SwiftDataSessionEditDraftRepository.swift: verifica estado
+   PREPARED, batchID, lista exacta de eventos y ACK SYNCED de todos esos eventos.
+   Elimina solo borrador y periodos en cascada, conservando sesión y outbox.
+   Repetir el cierre sin borrador es inocuo; un recibo anterior no puede borrar
+   un nuevo DRAFT ni otra preparación. No se ejecuta como limpieza automática.
+✅ teachLogTests/SessionEditDraftCompletionTests.swift: cierre después de reapertura
+   con ACK accepted/ignored, preservación de eventos, aislamiento, segunda edición
+   con identidades nuevas, rechazo de recibos antiguos y protección ante ACK
+   parcial con eventos PENDING/SYNCING/ERROR.
+✅ xcodebuild test, only-testing:teachLogTests, iPhone 17/iOS 26.5, Debug y
+   parallel-testing-enabled NO: 102 pruebas en 22 suites pasan.
+   Log: /private/tmp/teachlog-finish-draft-tests.log. git diff --check correcto.
+[ ] Pendiente integrar estas operaciones en la interfaz del editor y validar
+   selección de actividades por contexto. No se repitieron UI, Release ni
+   backend real: incremento limitado a contrato, repositorio y pruebas.
+
+CONTINUACIÓN — 2026-09-09 — VALIDADOR DE ACTIVIDADES PARA EDICIÓN S07
+✅ teachLog/Domain/SessionEditActivityValidator.swift: contrato y errores de
+   contexto ausente/actividad no disponible.
+✅ teachLog/Data/DefaultSessionEditActivityValidator.swift: valida las actividades
+   de ActivityEdited contra CatalogCache por docente y contexto; exige identidad,
+   contexto y estado activo. Deduplica consultas por actividad y admite caché
+   offline. No consulta actividades históricas que no se envían como edición.
+   No representa ACK ni comprobación de conflictos o vigencia remota actual.
+✅ teachLogTests/SessionEditActivityValidatorTests.swift: catálogo válido, ausente,
+   de otro docente/contexto e inactivo; eliminación sin reasignar no requiere
+   catálogo histórico. Verifica que la validación no crea sesiones ni eventos.
+✅ xcodebuild test, only-testing:teachLogTests, iPhone 17/iOS 26.5, Debug y
+   parallel-testing-enabled NO: 104 pruebas en 23 suites pasan.
+   Log: /private/tmp/teachlog-edit-catalog-tests.log. git diff --check correcto.
+[ ] El validador aún no está conectado a prepareDraft ni a una pantalla. Integrarlo
+   al componer el caso de uso del editor, garantizando que se prepare el mismo
+   borrador validado. Interfaz pendiente. No se repitieron UI, Release ni backend.
+
+CONTINUACIÓN — 2026-09-09 — PRIMERA INTERFAZ DEL EDITOR S07
+✅ teachLog/Domain/SessionEditDraft.swift y
+   teachLog/Domain/SessionEditDraftRepository.swift: error staleDraft y preparación
+   del borrador esperado; impide preparar otro contenido tras validar el catálogo.
+✅ teachLog/Persistence/SwiftDataSessionEditDraftRepository.swift: compara borrador
+   y original dentro del actor antes de preparar; conserva el reintento PREPARED
+   por identificador y los eventos inmutables existentes.
+✅ teachLog/Domain/SessionTimeEditing.swift: contrato de apertura, persistencia,
+   preparación, descarte y sincronización del editor, sin dependencias de UI.
+✅ teachLog/Data/DefaultSessionTimeEditorService.swift: compone autenticación,
+   validador contextual, repositorios y sincronización para el docente actual.
+   Reabre borradores offline; protege PREPARED pendiente/rechazado; tras ACK
+   cierra la preparación anterior y permite una segunda edición.
+✅ teachLog/Presentation/TimeEditor/TimeEditorViewModel.swift: estado del editor,
+   confirmación persistente, guardado local antes de sincronizar y errores de
+   producto; elimina estado visible al invalidar la sesión autenticada.
+✅ teachLog/Presentation/TimeEditor/TimeEditorView.swift: rango/pausas de lectura,
+   selección de periodo, cierre que conserva borrador, guardado y descarte
+   confirmado sin revertir la sesión finalizada.
+✅ teachLog/Presentation/TimeEditor/PeriodDistributionView.swift: copia editable
+   del periodo, catálogo contextual, reducir duración, agregar actividad contigua,
+   eliminar última recuperando duración y cancelar sin confirmar ajustes.
+✅ teachLog/Presentation/History/HistoryView.swift y
+   teachLog/Presentation/History/HistoryViewModel.swift: acción Completar/Editar
+   para sesiones finalizadas, presentación del editor y recarga del detalle.
+✅ teachLog/App/teachLogApp.swift: composición del servicio y selector compartido
+   con contexto fijo, usando el mismo repositorio SwiftData y sincronizador.
+✅ teachLogTests/SessionEditPreparationTests.swift: protege el borrador esperado.
+   teachLogTests/SessionTimeEditorServiceTests.swift: recorrido persistente con
+   ACK y detección de cambio durante validación asíncrona.
+   teachLogTests/TimeEditorViewModelTests.swift: fallo conserva borrador,
+   preparación obsoleta no anuncia éxito e invalidación elimina estado visible.
+✅ teachLogUITests/TimeEditorUITests.swift: cancelar distribución, persistir dos
+   actividades, reiniciar offline, guardar pendiente, relanzar con conexión,
+   confirmar sincronización, reabrir y descartar sin perder la sesión.
+✅ 108 pruebas unitarias en 25 suites y prueba UI del ciclo completo pasan.
+   Log: /private/tmp/teachlog-editor-final-tests.log.
+✅ Compilación Release para simulador: /private/tmp/teachlog-editor-release.log.
+✅ Captura del editor en modo claro inspeccionada: dos actividades y acciones
+   visibles; conserva nombres históricos cuando el segmento no trae nombre.
+[ ] Corrección de inicio/fin, conflictos locales/remotos y resolución explícita
+   de rechazos siguen pendientes en S07/S08. No se resuelven automáticamente.
+[ ] Auditoría manual VoiceOver pendiente. El flujo UI usa transporte de pruebas
+   y SwiftData real aislado; este paso no repite peticiones al backend real.
+✅ Validación final del código: 108 pruebas unitarias en 25 suites y dos pruebas
+   UI (ciclo de sesión offline/finalización pausada y editor con Dynamic Type
+   Accessibility XXXL en modo oscuro) pasan. Log:
+   /private/tmp/teachlog-editor-accessibility-tests.log.
+   Se inspeccionó la captura oscura y se restauró modo claro en el simulador.
+✅ Ajuste visual corregido en la continuación siguiente: el título «Distribuir periodo» se
+   trunca con Accessibility XXXL; contenido y controles se desplazan y la
+   navegación pasa. No equivale a una auditoría completa de accesibilidad.
+
+ITERACIÓN ACOTADA — 2026-09-09 — TÍTULO ACCESIBLE DEL EDITOR S07
+✅ teachLog/Presentation/TimeEditor/PeriodDistributionView.swift: título breve
+   «Distribuir»; mantiene el contexto en «Actividades del periodo» y evita el
+   truncamiento observado con Dynamic Type Accessibility XXXL.
+✅ xcodebuild test, only-testing:teachLogUITests/TimeEditorUITests/testEditorSupportsAccessibilityText,
+   iPhone 17/iOS 26.5: compilación Debug y prueba UI correctas. Captura en modo
+   oscuro inspeccionada: título completo; simulador restaurado a modo claro.
+   Log: /private/tmp/teachlog-editor-title-tests.log. git diff --check correcto.
+   No se repitieron unitarias, Release ni backend para este cambio de texto.
+[ ] Continúan pendientes VoiceOver manual, corrección del rango y conflictos.
+
+ITERACIÓN ACOTADA — 2026-09-09 — VALIDACIÓN DE CAMBIO DE RANGO S07
+✅ teachLog/Domain/SessionEditValidator.swift: validateRangeChange comprueba
+   sesiones finalizadas y cerradas, integridad del rango original y nuevos
+   límites finitos/positivos. Permite ampliar o recortar bordes sin clasificar;
+   rechaza cortar actividades/pausas, segmentos abiertos o de otra sesión.
+   No modifica fechas, no recorta datos y no genera eventos.
+✅ teachLogTests/SessionEditValidatorTests.swift: cuatro pruebas nuevas para
+   ampliación/recorte permitido, cortes rechazados, origen corrupto y estados
+   o límites inválidos. Suite focalizada: 10 pruebas correctas y build Debug.
+   Log: /private/tmp/teachlog-range-validation-tests.log. git diff --check correcto.
+[ ] Integrar al borrador, preparación SessionEdited y UI después de implementar
+   comprobación de conflictos locales/remotos S08. La validación estructural
+   por sí sola no acredita ausencia de conflictos ni disponibilidad académica.
+   No se repitieron suite completa, UI, Release ni backend en este paso de dominio.
+
+ITERACIÓN MÍNIMA — 2026-09-09 — PROTECCIÓN DEL EDITOR PREPARED S07
+✅ teachLogTests/TimeEditorViewModelTests.swift: prueba parametrizada PENDING/ERROR
+   verifica que no se prepara otra edición ni se descarta lo guardado; un fallo
+   offline al reintentar sincronización conserva el bloqueo y muestra error.
+   Confirma ausencia de llamadas de preparación/descarte al servicio.
+✅ Suite focalizada TimeEditorViewModelTests: 3 pruebas correctas (la nueva
+   ejecuta ambos estados) y compilación Debug. git diff --check correcto.
+   Log: /private/tmp/teachlog-editor-protection-tests.log.
+   Cambio exclusivamente de pruebas; no se repitieron UI, Release ni backend.
+[ ] Sin cambios en los pendientes de corrección de rango y conflictos S07/S08.
+
+
+AUDITORÍA DE CONSISTENCIA CON ANDROID — 2026-09-09
+=================================================
+
+Alcance de la validación
+------------------------
+
+Esta auditoría sí revisó el proyecto Android vigente bajo `app/src/main/` y sus
+pruebas unitarias. Se contrastaron navegación, Home, sesión activa, recuperación,
+retrospectivo, historial, editor, onboarding, autenticación, eventos, Room,
+WorkManager y Health Connect. Se ejecutó:
+
+    ./gradlew testDebugUnitTest
+
+Resultado: BUILD SUCCESSFUL; 27 tareas up-to-date. No se ejecutaron pruebas
+instrumentadas ni una validación end-to-end contra backend en esta auditoría.
+
+La frase anterior de este documento que afirma «El código Android vigente no está
+incluido entre los archivos revisados» queda obsoleta a partir de esta sección.
+
+Observaciones funcionales
+-------------------------
+
+O01 — Inicio con actividad obligatoria: consistente con la decisión iOS reciente.
+
+Android exige contexto y actividad antes de iniciar. `HomeViewModel.startSession`
+retorna si `selectedTeachingContext` o `selectedActivity` son nulos, y
+`ActivitySessionRepositoryImpl.startLiveSession` crea `SessionStarted` y
+`ActivityStarted` en la misma transacción. Por tanto, D04 y S05 reflejan el código
+Android actual, aunque contradicen todavía AGENTS.md §5 y referencias antiguas que
+permitían iniciar sin actividad. Esa documentación heredada debe considerarse
+obsoleta para ambos clientes mientras se mantenga la decisión más reciente.
+
+O02 — Reanudar con la misma actividad: RESUELTO para replicar Android.
+
+Android permite «Continuar misma actividad», pero llama `resumeSession` con
+actividad nula. El repositorio recupera localmente la actividad anterior y el
+evento `SessionResumed` omite `activity_definition_id`; el backend debe reutilizar
+la actividad previa. iOS debe replicar ese payload: `segment_id` nuevo y ausencia
+de `activity_definition_id` al continuar la misma. Si se elige otra actividad,
+debe enviar su UUID. No enviar `null`; omitir el campo.
+
+O03 — Recuperación de sesión: RESUELTO para replicar Android.
+
+Android considera que una sesión requiere recuperación cuando han transcurrido
+4 horas desde `startedAt` (`SESSION_RECOVERY_THRESHOLD_HOURS = 4`). D06 propone
+iOS adopta el mismo umbral. Antes de 4 horas restaura la sesión activa normalmente;
+desde las 4 horas muestra Continuar, Finalizar/corregir y Descartar. Ningún cliente
+finaliza automáticamente por edad.
+
+O04 — Inicio offline: RESUELTO para replicar Android.
+
+En Android, `ActiveSessionRecoveryRepositoryImpl.canStartNewSession` retorna true
+ante `IOException` si no existe sesión activa local. Esto permite iniciar offline,
+pero puede crear una segunda sesión si el backend contiene una activa desconocida
+para la instalación. iOS adopta el mismo comportamiento: si no existe sesión local
+y la consulta remota falla por conectividad, permite iniciar y concilia cuando
+regresa la conexión. Deben existir pruebas explícitas de este caso y del conflicto
+posterior potencial.
+
+O05 — Finalización normal: consistente con Android actual.
+
+Android muestra `AlertDialog`, persiste `SessionCompleted` al confirmar y después
+muestra el Snackbar «Sesión guardada»; cancelar no modifica la sesión. No abre
+resumen ni editor automáticamente. D05 y la implementación iOS descrita coinciden
+con este comportamiento. AGENTS.md §8, `mapNavStates.txt` y referencias que indican
+finalización sin diálogo y resumen inmediato son antecedentes obsoletos.
+
+O06 — Finalización durante recuperación: Android sí abre el editor.
+
+Aunque la finalización normal no abre resumen/editor, Android
+`completeRecoveredSession` completa la sesión con la hora corregida y llama
+`openEditor()`. El roadmap iOS debe conservar esta distinción en S08: «Finalizar y
+corregir» no equivale a la finalización normal y debe continuar hacia corrección de
+distribución. No aplicar D05 indiscriminadamente a la recuperación.
+
+O07 — Edición de rango y conflictos: Android está adelantado respecto al estado iOS.
+
+Android ya permite cambiar inicio/fin desde el editor, valida periodos/pausas y,
+antes de preparar eventos, busca solapamientos locales y remotos. Genera
+`SessionEdited`, `ActivityEdited` y `ActivityDeleted` en un batch atómico de hasta
+50 eventos. En iOS la validación estructural de cambio de rango existe, pero su
+integración con borrador, conflictos y UI figura pendiente para S08. No es una
+contradicción del objetivo, pero actualmente no hay paridad funcional.
+
+O08 — Registro retrospectivo: Android exige bloque continuo y clasificado.
+
+El flujo Android requiere contexto vigente, fecha dentro del periodo, actividad y
+duración positiva para cada entrada; cada nueva entrada inicia al terminar la
+anterior. Prepara `SessionStarted(RETROSPECTIVE)`, un `ActivityStarted` por periodo
+y `SessionCompleted` en un batch atómico. Esto coincide con D04/S08 y con la
+referencia de navegación más reciente, pero contradice documentos antiguos que
+permitían retrospectivo parcial o sin clasificar. S08 debe replicar el flujo vigente
+si no se adopta una nueva decisión explícita.
+
+Observaciones de contratos y sincronización
+-------------------------------------------
+
+O09 — Filtros de historial: RESUELTO para replicar Android.
+
+El backend actualizado documenta filtros `state`, `academic_period_id`,
+`course_id`, `group_id`, `teaching_context_id`, `started_from` y `started_to`.
+El `ActivitySessionsApi` Android vigente solo declara `started_from`, `started_to`,
+`limit` y `offset`, y `SessionHistoryRepositoryImpl` actualmente solicita solo
+`limit/offset`. iOS debe restringirse al mismo alcance: paginación para historial y
+fechas solo para comprobaciones de solapamiento. Los demás filtros del backend no
+se integran mientras Android no los utilice.
+
+O10 — Tamaño de batch de tracking: RESUELTO para replicar Android.
+
+Android usa máximo 50 eventos para envío ordinario, edición y retrospectivo. iOS
+debe utilizar también 50. La implementación histórica registrada con 100 requiere
+un cambio de código y pruebas en el repositorio iOS. Los batches atómicos de edición
+y retrospectivo no se dividen.
+
+O11 — Tratamiento de `rejected`: iOS coincide con Android, no con una sección del
+documento backend.
+
+Android marca eventos rechazados como ERROR. En batches atómicos, un solo rechazo
+marca ERROR para todo el batch. La decisión iOS `rejected -> ERROR`, sin reintento
+automático, es consistente con Android. `updateRequirementsBackend.txt` aún indica
+mantener rejected pendientes; esa instrucción contradice ambos clientes y debe
+aclararse con backend antes de considerar cerrado el contrato.
+
+O12 — Refresh preventivo: diferencia intencional respecto a Android.
+
+Android almacena `expires_in` como duración sin guardar el instante de emisión o
+expiración, y `TokenAuthenticator` refresca solamente después de HTTP 401. El
+roadmap iOS implementa expiración calculada y refresh preventivo, además del
+fallback 401 coordinado. Es una mejora técnica intencional, no paridad exacta. El
+request vigente en Android usa la clave JSON `refresh_token`, consistente con el
+DTO iOS; la referencia antigua `token_refresh` está obsoleta para el cliente actual.
+
+O13 — Formulario: RESUELTO para replicar la convención Android.
+
+El identificador del formulario coincide:
+`95f48595-f408-4dcc-923a-f17c72ea843b`, y Android usa el `id` de versión recibido
+en la ruta de envío. Sin embargo, `FormViewModel` todavía envía
+`metadata.session_id = "session_test"` y `metadata.device = "android"`. iOS debe
+usar `metadata.session_id = "session_test"` y `metadata.device = "ios"`: se replica
+la convención vigente y solo cambia la identificación real de plataforma. No usar
+un UUID de envío como sustitución sin cambiar también la decisión Android.
+
+O14 — Recuperación de onboarding: iOS es más robusto que Android.
+
+Android persiste por docente únicamente indicadores `formSubmitted/completed` y
+puede reintentar el PATCH tras reapertura, pero no persiste una identidad completa
+del intento POST ni representa formalmente resultado incierto. El roadmap iOS
+describe recibos `sending/confirmed`, aislamiento e impedimento de reenvío tras un
+timeout incierto. Es una diferencia deliberada y actualmente iOS no debe describirse
+como réplica exacta de la estrategia Android, aunque conserva el mismo resultado
+funcional esperado.
+
+O15 — Catálogo/taxonomías: RESUELTO para replicar Android.
+
+Android implementa catálogo contextual mediante
+`GET /activity-definitions?teaching_context_id=...`, pero no declara clientes para
+`GET /pedagogical-models` ni `GET /activity-categories`. iOS debe obtener categorías
+deduplicando la taxonomía incluida en las actividades del catálogo contextual, como
+Android. Los endpoints adicionales no forman parte del alcance móvil actual.
+
+O16 — Estado funcional del editor después de ACK.
+
+Android aplica el contenido del borrador a la sesión local y elimina el draft solo
+cuando todo el batch atómico fue accepted/ignored. Ante respuesta parcial sin
+rejected lo mantiene pendiente; ante rejected marca error para todo el batch.
+La estrategia iOS descrita conserva recibo PREPARED, exige ACK completo y ejecuta
+un cierre explícito antes de una segunda edición. El resultado es compatible, pero
+el ciclo local no es idéntico. Las pruebas de paridad deben comparar invariantes y
+resultado final, no nombres internos ni momento exacto de eliminación del borrador.
+
+Observaciones de salud
+----------------------
+
+O17 — Android Health Connect está implementado; HealthKit sigue bloqueado.
+
+Android ya tiene pantalla contextual, permisos de lectura, almacenamiento por
+docente/tipo, carga inicial de 30 días, ChangesToken independiente, outbox,
+WorkManager y POST `/health-data/batch` para HEART_RATE/STEPS. iOS S11/S12 sigue
+pendiente por el contrato acoplado a `health_connect_record_id`. Es una brecha de
+paridad real y correctamente bloqueada: no reutilizar el mapper provisional como
+si el backend ya aceptara HealthKit.
+
+O18 — Fuentes de salud distintas.
+
+Android filtra exclusivamente los package names de Zepp y Mi Fitness actualmente
+configurados. HealthKit puede devolver Apple Watch, iPhone y aplicaciones de
+terceros mediante `sourceRevision`. La política de duplicados y fuentes permitidas
+no puede copiarse literalmente. Debe acordarse antes de S11 si iOS sincroniza todas
+las fuentes, solo Apple o una lista configurable.
+
+O19 — Pasos: estructura temporal consistente.
+
+Android conserva cada `StepsRecord` original con `start_at`, `end_at` y `count`;
+no agrega ni inventa el instante individual de cada paso. La regla iOS de conservar
+`HKQuantitySample.startDate`, `endDate` y count es funcionalmente equivalente. La
+identidad, origen, modificación y eliminación siguen sin equivalencia contractual
+exacta, como ya registra D08.
+
+Observaciones sobre evidencia y estructura del repositorio
+----------------------------------------------------------
+
+O20 — El estado iOS descrito no puede verificarse en este repositorio Android.
+
+`requirements_ios.txt` registra un proyecto `teachLog.xcodeproj`, carpetas
+`teachLog/`, `teachLogTests/`, `teachLogUITests/`, más de 100 pruebas y artefactos
+en `/private/tmp`. Ninguno de esos archivos del proyecto iOS está presente en este
+repositorio; aquí solo están `iosProject/` como paquete de migración y la
+documentación. Esos checks pueden ser válidos en el repositorio iOS original, pero
+no son reproducibles ni auditables desde esta copia. No interpretarlos como estado
+del proyecto Android ni como validación ejecutada en esta auditoría.
+
+O21 — Estado del roadmap inicial: RESUELTO.
+
+El encabezado fue consolidado para declarar S00–S07 en curso y S08–S13 pendientes.
+El seguimiento y las continuaciones conservan el detalle y la evidencia histórica
+de cada incremento.
+
+Conclusión de la auditoría
+--------------------------
+
+La dirección funcional iOS debe replicar Android en autenticación, onboarding,
+vistas, contexto y actividad obligatorios, tracking offline-first, confirmación de
+finalización, recuperación desde 4 horas, inicio offline, batches de 50, metadata
+de Forms, alcance de historial/catálogo, editor y conservación de intervalos de
+pasos. Estas decisiones sustituyen en este documento cualquier registro histórico
+incompatible. La única diferencia de producto/plataforma pendiente aceptada es el
+contrato y la política de fuentes HealthKit descritos en D08 y O17–O19.
+
+Además, iOS aún tiene brechas funcionales explícitas frente a Android en
+retrospectivo, conflictos/cambio de rango completamente integrado, sugerencias,
+Perfil, background sync y salud. Estas brechas ya pertenecen a S08–S12 y no deben
+marcarse como comportamiento implementado hasta validar el repositorio iOS real.
+
+AUDITORÍA IOS Y HITO DE PARIDAD — 2026-09-09
+✅ Revisadas decisiones D01–D10, sprints S00–S13, matriz, continuaciones y
+   auditoría Android O01–O21. Esta ejecución valida el repositorio iOS; la prueba
+   Gradle mencionada pertenece a la auditoría aportada y no se ejecutó aquí.
+✅ Corregidas referencias al estado inicial y pendientes visuales desactualizados.
+   Los registros cronológicos conservan evidencia histórica, no requisitos nuevos.
+✅ O02: DefaultLiveSessionService, TeachLogDomain, TrackingEventMapper y
+   SwiftDataTrackingRepository permiten reanudar omitiendo actividad en el evento;
+   el segmento local conserva la actividad previa. Nuevos eventos no reescriben
+   payloads existentes. TrackingPersistenceTests cubre omisión y UUID explícito.
+✅ O09: SessionHistoryRemote y RemoteSessionRepository retiran filtros de estado
+   y taxonomía; RemoteHistoryTests verifica solo paginación/fechas en la consulta.
+✅ O13: OnboardingRepository envía session_test/ios; OnboardingRepositoryTests
+   verifica metadata. El UUID del recibo local sigue aislando el intento de envío.
+✅ Suite completa: 113 pruebas, 25 suites, Debug; git diff --check correcto.
+   Log: /private/tmp/teachlog-parity-contract-tests.log.
+[ ] O10/O11: faltan límite 50 y tratamiento indivisible de ediciones/rechazos.
+[ ] O03/O06–O08: recuperación de 4 horas, editor de rango, conflictos y
+   retrospectivo todavía pendientes. O04 ya permite caché offline en start;
+   falta ampliar evidencia específica de conflicto remoto posterior.
+D08 — Respuesta nueva del usuario: «las mismas de healtConnect».
+   Se adopta el contrato Health Connect para HealthKit. Verificar correspondencia
+   de identidad/fuentes/eliminaciones; no inventar fecha de modificación usando
+   endDate. La autorización no equivale a validación del backend ni dispositivo.
+[ ] S09–S13 conservan requisitos de implementación, dispositivo y producción.

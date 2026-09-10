@@ -22,15 +22,6 @@ actor DefaultRemoteSessionRepository: RemoteSessions, SessionHistoryRemote {
         struct Identity: Decodable { let id: UUID }
         var components = URLComponents(url: baseURL.appendingPathComponent("activity-sessions"), resolvingAgainstBaseURL: false)!
         var query: [URLQueryItem] = [.init(name: "limit", value: String(limit)), .init(name: "offset", value: String(offset))]
-        if let state = filter.state {
-            let value: String
-            switch state { case .started: value = "Started"; case .paused: value = "Paused"; case .completed: value = "Completed"; case .cancelled: value = "Cancelled" }
-            query.append(.init(name: "state", value: value))
-        }
-        for (name, id) in [("academic_period_id", filter.academicPeriodID), ("course_id", filter.courseID),
-                           ("group_id", filter.groupID), ("teaching_context_id", filter.teachingContextID)] {
-            if let id { query.append(.init(name: name, value: id.uuidString.lowercased())) }
-        }
         for (name, date) in [("started_from", filter.startedFrom), ("started_to", filter.startedTo)] {
             if let date {
                 let value = try JSONDecoder().decode(String.self, from: BackendJSON.encoder().encode(date))

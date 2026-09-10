@@ -43,7 +43,14 @@ struct teachLogApp: App {
                 let teacherID = try await authentication.teacherID()
                 let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
                 let loader = DefaultHistoryPageLoader(remote: remote, local: tracking, teacherID: teacherID)
-                return HistoryViewModel(repository: tracking, teacherID: teacherID, cache: cache, pageLoader: loader)
+                let editorService = DefaultSessionTimeEditorService(teacherID: teacherID, authentication: authentication,
+                    tracking: tracking, drafts: tracking, validator: DefaultSessionEditActivityValidator(cache: cache), sync: sync)
+                return HistoryViewModel(repository: tracking, teacherID: teacherID, cache: cache, pageLoader: loader, makeEditor: { sessionID in
+                    TimeEditorViewModel(sessionID: sessionID, service: editorService, makePicker: { contextID in
+                        ActivityPickerModel(contextID: contextID, contexts: [], canChangeContext: false,
+                            repository: catalog, cache: cache, teacherID: teacherID)
+                    })
+                })
             }))
         } catch {
             _model = State(initialValue: nil)

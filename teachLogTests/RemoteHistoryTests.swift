@@ -103,24 +103,16 @@ struct RemoteHistoryTests {
         #expect(await transport.requests.isEmpty)
     }
 
-    @Test(arguments: [SessionState.started, .paused, .completed, .cancelled])
-    func combinesFiltersAndEncodesUTCDates(_ state: SessionState) async throws {
+    @Test func limitsFiltersToDatesAndPagination() async throws {
         let transport = HistoryTransport()
-        let period = UUID(), course = UUID(), group = UUID(), context = UUID()
         let from = Date(timeIntervalSince1970: 1_789_000_000), to = from.addingTimeInterval(3600)
-        let filter = SessionHistoryFilter(state: state, academicPeriodID: period, courseID: course,
-            groupID: group, teachingContextID: context, startedFrom: from, startedTo: to)
+        let filter = SessionHistoryFilter(startedFrom: from, startedTo: to)
         _ = try await remote(transport).page(limit: 20, offset: 40, filter: filter)
         let request = try #require(await transport.requests.first)
         let url = try #require(request.url)
         let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         let query = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
-        #expect(query.count == 9)
-        #expect(query["state"] == state.rawValue.lowercased().capitalized)
-        #expect(query["academic_period_id"] == period.uuidString.lowercased())
-        #expect(query["course_id"] == course.uuidString.lowercased())
-        #expect(query["group_id"] == group.uuidString.lowercased())
-        #expect(query["teaching_context_id"] == context.uuidString.lowercased())
+        #expect(Set(query.keys) == ["limit", "offset", "started_from", "started_to"])
         for (key, expected) in [("started_from", from), ("started_to", to)] {
             let value = try #require(query[key])
             #expect(value.hasSuffix("Z"))

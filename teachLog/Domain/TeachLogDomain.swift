@@ -98,7 +98,7 @@ public enum ActivityEvent: Codable, Hashable, Sendable {
     case sessionStarted(captureMode: CaptureMode, teachingContextId: UUID)
     case activityStarted(segmentId: UUID, activityDefinitionId: UUID)
     case sessionPaused
-    case sessionResumed(segmentId: UUID, activityDefinitionId: UUID)
+    case sessionResumed(segmentId: UUID, activityDefinitionId: UUID?)
     case sessionCompleted
     case activityEdited(segmentId: UUID, activityDefinitionId: UUID, startedAt: Date, endedAt: Date)
     case activityDeleted(segmentId: UUID)

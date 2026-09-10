@@ -23,6 +23,28 @@ import Testing
         return draft
     }
 
+    @Test func changedDraftCannotReplaceTheDraftThatWasValidated() async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store")))
+        let validated = try await seed(repository)
+        let before = try await repository.pendingEvents(teacherID: teacher, limit: 100)
+        var changed = validated
+        var distribution = try changed.distribution(periodID: changed.periods[1].id)
+        distribution.assignLastActivity(.init(id: UUID(), name: "Actividad posterior"))
+        try changed.confirm(distribution)
+        try await repository.saveDraft(changed, teacherID: teacher)
+        await #expect(throws: SessionEditDraftError.staleDraft) {
+            try await repository.prepareDraft(expectedDraft: validated, teacherID: teacher, at: start.addingTimeInterval(110))
+        }
+        #expect(try await repository.session(id: validated.original.id, teacherID: teacher) == validated.original)
+        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100) == before)
+        #expect(try await repository.loadDraft(sessionID: validated.original.id, teacherID: teacher)?.periods == changed.periods)
+        let receipt = try await repository.prepareDraft(expectedDraft: changed, teacherID: teacher, at: start.addingTimeInterval(120))
+        #expect(!receipt.eventIDs.isEmpty)
+        #expect(try await repository.session(id: validated.original.id, teacherID: teacher).segments == (try SessionEditPlan(draft: changed)).segments)
+    }
+
     @Test func preparationIsAtomicAndIdempotentAfterReopeningAndAcknowledgement() async throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }

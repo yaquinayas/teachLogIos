@@ -2,6 +2,41 @@ import Foundation
 import SwiftData
 
 extension SwiftDataTrackingRepository: SessionEditDraftRepository {
+    /// Initial preparation after asynchronous validation. The comparison and
+    /// preparation execute in one actor turn; another save cannot interleave.
+    func prepareDraft(expectedDraft: SessionEditDraft, teacherID: UUID, at: Date) throws -> PreparedSessionEdit {
+        guard let current = try loadDraft(sessionID: expectedDraft.original.id, teacherID: teacherID) else {
+            throw SessionEditDraftError.draftNotFound
+        }
+        guard current.original == expectedDraft.original, current.periods == expectedDraft.periods else {
+            throw SessionEditDraftError.staleDraft
+        }
+        return try prepareDraft(sessionID: expectedDraft.original.id, teacherID: teacherID, at: at)
+    }
+
+    func finishPreparedDraft(sessionID: UUID, teacherID: UUID, receipt: PreparedSessionEdit) throws {
+        try transaction {
+            guard let record = try draftRecord(sessionID: sessionID, teacherID: teacherID) else { return }
+            guard record.status == "PREPARED", record.batchId == receipt.batchID else {
+                throw SessionEditDraftError.stalePreparation
+            }
+            guard let data = record.preparedEventIDsData else { throw TrackingError.invalidStoredData }
+            let ids = try JSONDecoder().decode([UUID].self, from: data)
+            guard !ids.isEmpty, Set(ids).count == ids.count else { throw TrackingError.invalidStoredData }
+            guard ids == receipt.eventIDs else { throw SessionEditDraftError.stalePreparation }
+            let records = try modelContext.fetch(FetchDescriptor<PendingEventRecord>(predicate: #Predicate {
+                $0.teacherId == teacherID && $0.sessionId == sessionID
+            })).filter { ids.contains($0.id) }
+            guard Set(records.map(\.id)) == Set(ids) else { throw TrackingError.invalidStoredData }
+            guard records.allSatisfy({ $0.syncState == SyncState.synced.rawValue }) else {
+                throw SessionEditDraftError.preparationNotConfirmed
+            }
+            // Keep the immutable outbox and the edited session. Only the confirmed
+            // working draft and its child periods are no longer needed.
+            modelContext.delete(record)
+        }
+    }
+
     func prepareDraft(sessionID: UUID, teacherID: UUID, at: Date) throws -> PreparedSessionEdit {
         guard let record = try draftRecord(sessionID: sessionID, teacherID: teacherID) else {
             throw SessionEditDraftError.draftNotFound

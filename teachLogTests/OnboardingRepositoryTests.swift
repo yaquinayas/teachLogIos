@@ -73,7 +73,8 @@ struct OnboardingRepositoryTests {
         #expect(requests[1].url?.path == "/forms/95f48595-f408-4dcc-923a-f17c72ea843b/versions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/saveresponse")
         let body = try BackendJSON.decoder().decode(SubmitResponseDTO.self, from: #require(requests[1].httpBody))
         #expect(body.version == 7)
-        #expect(body.metadata.sessionId == submissionID.uuidString)
+        #expect(body.metadata.sessionId == "session_test")
+        #expect(body.metadata.device == "ios")
         #expect(requests[2].httpMethod == "PATCH")
         #expect(requests[2].url?.port == 8082)
     }

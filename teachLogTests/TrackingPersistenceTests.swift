@@ -41,18 +41,22 @@ struct TrackingPersistenceTests {
         #expect(try TrackingEventMapper.payload(events[1])["teaching_context_id"] == nil)
     }
 
-    @Test func pauseResumeAndCompletionUseTimestamps() async throws {
+    @Test(arguments: [true, false]) func pauseResumeAndCompletionUseTimestamps(sameActivity: Bool) async throws {
         let url = try databaseURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(url: url))
         let session = try await repository.start(teacherID: teacherID, contextID: contextID, activity: activity, at: start)
         _ = try await repository.apply(.sessionPaused, sessionID: session.id, teacherID: teacherID, at: start.addingTimeInterval(60))
         let resumedID = UUID()
-        _ = try await repository.apply(.sessionResumed(segmentId: resumedID, activityDefinitionId: activity.id), sessionID: session.id, teacherID: teacherID, at: start.addingTimeInterval(90))
+        _ = try await repository.apply(.sessionResumed(segmentId: resumedID, activityDefinitionId: sameActivity ? nil : activity.id), sessionID: session.id, teacherID: teacherID, at: start.addingTimeInterval(90))
         let completed = try await repository.apply(.sessionCompleted, sessionID: session.id, teacherID: teacherID, at: start.addingTimeInterval(150))
         #expect(completed.activeDuration(at: start.addingTimeInterval(900)) == 120)
         #expect(completed.segments.count == 2)
         #expect(completed.segments[1].id == resumedID)
+        #expect(completed.segments[1].activity.id == activity.id)
+        let events = try await repository.pendingEvents(teacherID: teacherID, limit: 100)
+        let payload = try TrackingEventMapper.payload(events[3])
+        #expect(payload["activity_definition_id"] == (sameActivity ? nil : .string(activity.id.uuidString)))
         #expect(completed.pauses[0].endedAt == start.addingTimeInterval(90))
         #expect(try await repository.activeSession(teacherID: teacherID) == nil)
         await #expect(throws: TrackingError.invalidTransition) {

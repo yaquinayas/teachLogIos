@@ -14,9 +14,12 @@ public enum TrackingEventMapper {
         case .sessionStarted(let mode, let context):
             fields["capture_mode"] = .string(mode.rawValue)
             fields["teaching_context_id"] = .string(context.uuidString)
-        case .activityStarted(let id, let activity), .sessionResumed(let id, let activity):
+        case .activityStarted(let id, let activity):
             fields["segment_id"] = .string(id.uuidString)
             fields["activity_definition_id"] = .string(activity.uuidString)
+        case .sessionResumed(let id, let activity):
+            fields["segment_id"] = .string(id.uuidString)
+            if let activity { fields["activity_definition_id"] = .string(activity.uuidString) }
         case .activityEdited(let id, let activity, let start, let end):
             fields["segment_id"] = .string(id.uuidString)
             fields["activity_definition_id"] = .string(activity.uuidString)

@@ -3,6 +3,26 @@ import Foundation
 /// Validates a historical draft without changing its session or generating events.
 /// Complete coverage is required only when confirming a focused distribution.
 public enum SessionEditValidator {
+    /// Checks new bounds without trimming activities/pauses or changing the session.
+    /// This is structural validation only; conflicts with other sessions need a separate check.
+    public static func validateRangeChange(session: ActivitySession, startedAt: Date, endedAt: Date) throws {
+        guard session.state == .completed, let originalEnd = session.endedAt else {
+            throw SessionEditDraftError.sessionNotCompleted
+        }
+        let periods = try session.segments.map { segment -> DraftActivityPeriod in
+            guard segment.sessionId == session.id, let end = segment.endedAt else {
+                throw DraftValidationError.invalidPeriodRange
+            }
+            return .init(id: segment.id, activity: segment.activity,
+                         startedAt: segment.startedAt, endedAt: end)
+        }
+        // Reject corrupt source data rather than silently repairing it by expanding bounds.
+        try validate(startedAt: session.startedAt, endedAt: originalEnd,
+                     periods: periods, pauses: session.pauses, requiresCompleteClassification: false)
+        try validate(startedAt: startedAt, endedAt: endedAt,
+                     periods: periods, pauses: session.pauses, requiresCompleteClassification: false)
+    }
+
     public static func validate(startedAt: Date, endedAt: Date,
                                 periods: [DraftActivityPeriod], pauses: [SessionPause],
                                 requiresCompleteClassification: Bool) throws {

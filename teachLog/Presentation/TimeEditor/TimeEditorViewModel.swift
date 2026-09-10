@@ -1,0 +1,120 @@
+import Foundation
+import Observation
+
+struct PeriodDistributionSelection: Identifiable {
+    let id = UUID()
+    let draft: PeriodDistributionDraft
+}
+
+@MainActor @Observable final class TimeEditorViewModel: Identifiable {
+    let id: UUID
+    private(set) var draft: SessionEditDraft?
+    private(set) var preparedState: SyncState?
+    private(set) var isBusy = false
+    private(set) var didSave = false
+    private(set) var didDiscard = false
+    private(set) var errorMessage: String?
+    var distribution: PeriodDistributionSelection?
+    var activityNames: [UUID: String] = [:]
+    var onAuthenticationLost: (() -> Void)?
+    private let service: any SessionTimeEditing
+    private let pickerFactory: (UUID) -> ActivityPickerModel
+    private var enabled = true
+
+    init(sessionID: UUID, service: any SessionTimeEditing, makePicker: @escaping (UUID) -> ActivityPickerModel) {
+        id = sessionID; self.service = service; pickerFactory = makePicker
+    }
+    var canSave: Bool { enabled && !isBusy && !didSave && !didDiscard && draft.map { (try? SessionEditPlan(draft: $0)) != nil } == true }
+    func name(for period: DraftActivityPeriod) -> String {
+        period.activity?.name ?? activityNames[period.id] ?? (period.activity == nil ? "Sin clasificar" : "Actividad sin nombre disponible")
+    }
+    func deactivate() { enabled = false; draft = nil; preparedState = nil; distribution = nil; activityNames = [:]; errorMessage = nil }
+
+    func load() async {
+        guard enabled, !isBusy else { return }
+        isBusy = true; errorMessage = nil
+        defer { isBusy = false }
+        do { apply(try await service.open(sessionID: id)) } catch { handle(error) }
+    }
+    private func apply(_ state: SessionTimeEditorState) {
+        guard enabled else { return }
+        switch state {
+        case .draft(let value): draft = value; preparedState = nil
+        case .prepared(_, let state): draft = nil; preparedState = state
+        }
+    }
+    func distribute(periodID: UUID) {
+        guard enabled, !isBusy, let draft else { return }
+        do { distribution = try .init(draft: draft.distribution(periodID: periodID)) }
+        catch { handle(error) }
+    }
+    func makePicker() -> ActivityPickerModel? {
+        guard enabled, let contextID = draft?.original.teachingContextId else { return nil }
+        return pickerFactory(contextID)
+    }
+    func confirm(_ distribution: PeriodDistributionDraft) async -> String? {
+        guard enabled, !isBusy, var candidate = draft else { return "El editor no está disponible." }
+        isBusy = true; defer { isBusy = false }
+        do {
+            try candidate.confirm(distribution)
+            try await service.save(candidate)
+            guard enabled else { return "El editor ya no está disponible." }
+            draft = candidate; errorMessage = nil
+            return nil
+        } catch { handle(error); return sessionEditMessage(error) }
+    }
+    func save() async {
+        guard canSave, let draft else { return }
+        isBusy = true; errorMessage = nil
+        defer { isBusy = false }
+        do {
+            _ = try await service.prepare(draft)
+            guard enabled else { return }
+            didSave = true
+            // Local commit succeeds independently of an opportunistic upload.
+            Task { [service] in try? await service.synchronize() }
+        } catch { handle(error) }
+    }
+    func retrySync() async {
+        guard enabled, !isBusy else { return }
+        isBusy = true; errorMessage = nil; defer { isBusy = false }
+        do {
+            try await service.synchronize()
+            apply(try await service.open(sessionID: id))
+        } catch { handle(error) }
+    }
+    func discard() async {
+        guard enabled, !isBusy, preparedState == nil else { return }
+        isBusy = true; defer { isBusy = false }
+        do {
+            try await service.discard(sessionID: id)
+            if enabled { didDiscard = true }
+        } catch { handle(error) }
+    }
+    private func handle(_ error: Error) {
+        guard enabled else { return }
+        if error is AuthenticationError || (error as? HTTPError) == .status(401) {
+            deactivate(); onAuthenticationLost?()
+        } else { errorMessage = sessionEditMessage(error) }
+    }
+}
+
+func sessionEditMessage(_ error: Error) -> String {
+    switch error {
+    case SessionEditDraftError.staleDraft, SessionEditDraftError.staleDistribution:
+        return "El borrador cambió. Cierra y vuelve a abrir el editor antes de guardar."
+    case SessionEditDraftError.staleSession:
+        return "La sesión cambió después de crear el borrador. Puedes descartarlo y volver a editar la sesión actual."
+    case SessionEditActivityError.unavailableActivity:
+        return "Una actividad no está disponible en el catálogo de este contexto. Actualiza su selección antes de guardar."
+    case SessionEditActivityError.missingTeachingContext:
+        return "No está disponible el contexto docente de esta sesión."
+    case DraftValidationError.unclassifiedPeriod, DraftValidationError.unclassifiedTime:
+        return "Asigna una actividad a todo el periodo antes de confirmar."
+    case SessionEditPlanError.noChanges: return "No hay cambios para guardar."
+    case SessionEditPlanError.unsafeEventOrder: return "Esta distribución requiere revisión. No se guardaron cambios."
+    case SessionEditDraftError.draftAlreadyPrepared, SessionEditDraftError.preparationNotConfirmed:
+        return "Hay cambios guardados pendientes de sincronización."
+    default: return "No fue posible completar la operación. El registro guardado se conserva."
+    }
+}

@@ -6,7 +6,10 @@ public enum SessionEditDraftError: Error, Equatable {
     case draftNotFound
     case staleDistribution
     case staleSession
+    case staleDraft
     case draftAlreadyPrepared
+    case stalePreparation
+    case preparationNotConfirmed
 }
 
 /// Fixed-range historical editing. Unclassified periods exist only in this draft;

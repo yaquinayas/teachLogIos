@@ -91,13 +91,13 @@ actor DefaultLiveSessionService: LiveSessionService {
     func complete() async throws { try await mutate { _ in .sessionCompleted } }
     func resume(activity: ActivityDefinition?) async throws {
         try await mutate { session in
-            let id: UUID
+            let id: UUID?
             if let activity {
                 guard let context = session.teachingContextId else { throw LiveSessionError.invalidSelection }
                 try await self.validate(activity, contextID: context); id = activity.id
             } else {
-                guard let previous = session.segments.last else { throw LiveSessionError.invalidSelection }
-                id = previous.activity.id
+                guard session.segments.last != nil else { throw LiveSessionError.invalidSelection }
+                id = nil
             }
             return .sessionResumed(segmentId: UUID(), activityDefinitionId: id)
         }

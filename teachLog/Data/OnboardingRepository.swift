@@ -80,7 +80,7 @@ public actor DefaultOnboardingRepository: OnboardingRepository {
         }
         let path = "forms/\(form.formID)/versions/\(form.id)/saveresponse"
         let body = SubmitResponseDTO(formId: form.formID, version: form.version, data: answers,
-                                     metadata: FormMetadataDTO(sessionId: submissionID.uuidString, device: "iOS"))
+                                     metadata: FormMetadataDTO(sessionId: "session_test", device: "ios"))
         try await submissions.save(.init(teacherID: teacherID, formID: formID, versionID: versionID,
                                          submissionID: submissionID, state: .sending))
         do {

@@ -19,7 +19,7 @@ struct HistoryView: View {
                 Section(day.formatted(date: .abbreviated, time: .omitted)) {
                     ForEach(grouped[day] ?? []) { session in
                         NavigationLink {
-                            SessionHistoryDetailView(session: session, syncState: model.syncStates[session.id], activityNames: model.activityNames)
+                            SessionHistoryDetailView(sessionID: session.id, model: model)
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(session.startedAt.formatted(date: .omitted, time: .shortened))
@@ -42,22 +42,25 @@ struct HistoryView: View {
         .task { await model.load() }
         .refreshable { await model.load() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.load() } } }
+        .sheet(item: $model.editor, onDismiss: { Task { await model.load() } }) { editor in
+            TimeEditorView(model: editor)
+        }
     }
 }
 
 private struct SessionHistoryDetailView: View {
-    let session: ActivitySession
-    let syncState: SyncState?
-    let activityNames: [UUID: String]
+    let sessionID: UUID
+    @Bindable var model: HistoryViewModel
     var body: some View {
         List {
+            if let session = model.sessions.first(where: { $0.id == sessionID }) {
             Section("Sesión") {
                 Text(historyState(session.state))
                 Text(historyClassification(session.classification(at: Date())))
                 LabeledContent("Inicio", value: session.startedAt.formatted())
                 if let end = session.endedAt { LabeledContent("Fin", value: end.formatted()) }
                 LabeledContent("Tiempo registrado", value: historyDuration(session.activeDuration(at: Date())))
-                if let syncState { Text(historySync(syncState)) }
+                if let syncState = model.syncStates[session.id] { Text(historySync(syncState)) }
                 if let context = session.teachingContext {
                     Text("\(context.course.name) · \(context.group.name) · \(context.period.label)")
                 }
@@ -66,7 +69,7 @@ private struct SessionHistoryDetailView: View {
                 if session.segments.isEmpty { Text("Sin clasificar") }
                 ForEach(session.segments) { segment in
                     VStack(alignment: .leading) {
-                        Text(activityNames[segment.id] ?? "Actividad sin nombre disponible")
+                        Text(model.activityNames[segment.id] ?? "Actividad sin nombre disponible")
                         Text(segment.startedAt.formatted())
                         if let end = segment.endedAt { Text(end.formatted()) }
                         else { Text("En curso") }
@@ -81,6 +84,11 @@ private struct SessionHistoryDetailView: View {
                     Text("\(pause.startedAt.formatted()) — \(pause.endedAt?.formatted() ?? "En curso")")
                 }
             }
+            if session.state == .completed && model.canEdit {
+                Button(session.unclassifiedDuration(at: Date()) > 0 ? "Completar" : "Editar sesión") { model.edit(sessionID: sessionID) }
+                    .accessibilityIdentifier("history.edit")
+            }
+            } else { Text("La sesión no está disponible en el historial cargado.") }
         }
         .navigationTitle("Detalle de sesión")
         .accessibilityIdentifier("history.detail")
