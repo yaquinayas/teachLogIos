@@ -4,6 +4,10 @@
 <dict>
 	<key>AUTH_BASE_URL</key>
 	<string>$(AUTH_BASE_URL)</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>co.edu.unicauca.teachlog.tracking-refresh</string>
+	</array>
 	<key>FORMS_BASE_URL</key>
 	<string>$(FORMS_BASE_URL)</string>
 	<key>NSAppTransportSecurity</key>
@@ -23,6 +27,10 @@
 	<string>$(TEACHLOG_ENVIRONMENT)</string>
 	<key>TRACKING_BASE_URL</key>
 	<string>$(TRACKING_BASE_URL)</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 	<key>WEARABLE_BASE_URL</key>
 	<string>$(WEARABLE_BASE_URL)</string>
 </dict>

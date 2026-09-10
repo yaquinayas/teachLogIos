@@ -13,6 +13,7 @@ struct teachLogApp: App {
     @State private var model: AppSessionModel?
     private let syncCoordinator: OpportunisticSyncCoordinator?
     private let connectivityMonitor: ConnectivityMonitor?
+    private let backgroundSync: BackgroundSyncController?
 
     init() {
         do {
@@ -42,6 +43,9 @@ struct teachLogApp: App {
             let connectivityMonitor = ConnectivityMonitor(coordinator: syncCoordinator)
             self.connectivityMonitor = connectivityMonitor
             connectivityMonitor.start()
+            let backgroundSync = BackgroundSyncController { try await sync.synchronize() }
+            self.backgroundSync = backgroundSync
+            backgroundSync.register()
             _model = State(initialValue: AppSessionModel(authentication: authentication, onboarding: onboarding, makeHome: {
                 let teacherID = try await authentication.teacherID()
                 let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
@@ -91,6 +95,7 @@ struct teachLogApp: App {
         } catch {
             syncCoordinator = nil
             connectivityMonitor = nil
+            backgroundSync = nil
             _model = State(initialValue: nil)
         }
     }
@@ -107,6 +112,7 @@ struct teachLogApp: App {
             .task { await syncCoordinator?.enteredForeground() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await syncCoordinator?.enteredForeground() } }
+                if phase == .background { backgroundSync?.schedule() }
             }
         }
     }

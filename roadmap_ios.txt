@@ -1879,9 +1879,25 @@ HITO S10 — FOREGROUND Y RECUPERACIÓN DE CONECTIVIDAD — 2026-09-10
    notificaciones duplicadas de red no generen falsos eventos de recuperación.
 ✅ Suite completa: 138 pruebas en 30 suites; compilación Debug incluida y
    `git diff --check` correcto.
-[ ] BGAppRefreshTask, expiración, reprogramación y backoff quedan para el siguiente
-   incremento S10; requieren modificar modos de background y configuración del
-   target, con sus consecuencias documentadas previamente.
+✅ BGAppRefreshTask, expiración, reprogramación y backoff se implementan en el
+   incremento S10 siguiente, con los cambios de configuración documentados.
+
+HITO S10 — BGAPPREFRESHTASK Y BACKOFF — 2026-09-10
+✅ Registrado `co.edu.unicauca.teachlog.tracking-refresh` como BGAppRefreshTask en
+   Debug y Release, con `UIBackgroundModes=fetch`; no añade entitlements, firma,
+   HealthKit ni ejecución periódica garantizada.
+✅ Al entrar en background se solicita una ejecución oportunista. La tarea usa el
+   mismo actor TrackingSyncService, cancela el trabajo al expirar, informa éxito
+   únicamente tras completar y vuelve a programar cuando corresponde.
+✅ Éxito programa desde 15 minutos; fallos recuperables y expiración usan backoff
+   exponencial desde 30 minutos hasta 6 horas. Errores funcionales o pérdida de
+   autenticación no se reintentan automáticamente y conservan la revisión local.
+✅ Identidades de lote, eventos y usuario permanecen bajo TrackingSyncService y
+   los repositorios existentes; la tarea background no reescribe la outbox.
+✅ Validación: plist Debug/Release correctos, 10 pruebas focalizadas sin fallos y
+   compilación Release para simulador correcta.
+[ ] La concesión, expiración y frecuencia reales de BGAppRefreshTask requieren
+   validación posterior en dispositivo físico; iOS decide si ejecuta la tarea.
 
 DECISIÓN UI — ENTRADAS DE FECHA Y HORA — 2026-09-10
 Estado: RESUELTA por el usuario.
