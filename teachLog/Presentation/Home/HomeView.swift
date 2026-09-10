@@ -77,19 +77,6 @@ struct HomeView: View {
                         }
                     }
                 }
-                let recent = snapshot.recent.filter { $0.id != snapshot.active?.id }
-                if !recent.isEmpty {
-                    Section("Sesiones recientes") {
-                        ForEach(recent.prefix(5)) { session in
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
-                                Text("\(activityName(session)) · \(duration(session.activeDuration(at: Date())))")
-                                if session.state == .cancelled { Text("Cancelada").foregroundStyle(.secondary) }
-                                if let state = snapshot.syncStates[session.id] { syncLabel(state) }
-                            }
-                        }
-                    }
-                }
             }
             if model.isRefreshing { ProgressView("Actualizando") }
         }

@@ -1899,6 +1899,19 @@ HITO S10 — BGAPPREFRESHTASK Y BACKOFF — 2026-09-10
 [ ] La concesión, expiración y frecuencia reales de BGAppRefreshTask requieren
    validación posterior en dispositivo físico; iOS decide si ejecuta la tarea.
 
+DECISIÓN UX — HOME Y ZONA HORARIA — 2026-09-10
+Estado: RESUELTA por el usuario.
+- Home no muestra “Sesiones recientes”; esa consulta corresponde a Historial.
+  Home conserva únicamente la sesión activa y pendientes que requieren acción.
+- La zona horaria no se solicita al usuario. Los registros nuevos capturan
+  `TimeZone.current.identifier` del dispositivo al crear el borrador.
+- Los borradores retrospectivos existentes conservan la zona horaria persistida
+  para evitar reinterpretar sus instantes si cambia la configuración del equipo.
+- No se fija `America/Bogota` en código: Bogotá es el valor esperado en el
+  dispositivo actual, pero la fuente de verdad es la configuración de iOS.
+- Validación: 9 pruebas unitarias de Home/retrospectivo y el ciclo UI
+  retrospectivo offline/sincronización correctos; compilación Debug incluida.
+
 DECISIÓN UI — ENTRADAS DE FECHA Y HORA — 2026-09-10
 Estado: RESUELTA por el usuario.
 - Toda entrada editable de fecha usa un selector nativo de calendario; no se

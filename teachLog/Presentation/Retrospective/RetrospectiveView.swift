@@ -17,9 +17,6 @@ struct RetrospectiveView: View {
                     }
                     DateAndTimeInput(label: "inicio", selection: $model.selectedStart, upperBound: Date(), identifier: "retro.start")
                         .environment(\.timeZone, TimeZone(identifier: model.timeZoneID) ?? .current)
-                    Picker("Zona horaria", selection: $model.timeZoneID) {
-                        ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0).tag($0) }
-                    }
                     Picker("Hora repetida", selection: $model.occurrence) {
                         Text("Preguntar si se repite").tag(-1); Text("Primera ocurrencia").tag(0); Text("Segunda ocurrencia").tag(1)
                     }

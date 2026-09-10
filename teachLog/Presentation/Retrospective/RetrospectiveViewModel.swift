@@ -6,7 +6,7 @@ import Observation
     let contexts: [TeachingContext]
     var contextID: UUID?
     var selectedStart = Date().addingTimeInterval(-3600)
-    var timeZoneID = TimeZone.current.identifier
+    private(set) var timeZoneID = TimeZone.current.identifier
     var occurrence = -1
     var minutes = "30"
     private(set) var draft: RetrospectiveDraft?
@@ -50,6 +50,7 @@ import Observation
             var candidate: RetrospectiveDraft
             if let draft { candidate = draft }
             else {
+                timeZoneID = TimeZone.current.identifier
                 let components = civilComponents(from: selectedStart)
                 let date = try CivilTimeResolver.resolve(day: AcademicDate(components.day), time: components.time, timeZoneID: timeZoneID,
                                                         laterOccurrence: occurrence < 0 ? nil : occurrence == 1)
@@ -82,7 +83,15 @@ import Observation
     func discard() async {
         guard enabled, !busy, let draft else { return }
         busy = true; defer { busy = false }
-        do { try await service.discard(draft); if enabled { self.draft = nil; error = nil } }
+        do {
+            try await service.discard(draft)
+            if enabled {
+                self.draft = nil
+                timeZoneID = TimeZone.current.identifier
+                selectedStart = Date().addingTimeInterval(-3600)
+                error = nil
+            }
+        }
         catch { handle(error) }
     }
     private func civilComponents(from date: Date) -> (day: String, time: String) {
@@ -105,7 +114,7 @@ import Observation
         case TrackingError.batchTooLarge: return "El registro admite hasta 48 actividades. El borrador se conserva."
         case CivilTimeError.ambiguousTime: return "Esa hora ocurre dos veces. Elige la primera o segunda ocurrencia."
         case CivilTimeError.nonexistentTime: return "Esa hora no existe por el cambio de horario. Selecciona otra."
-        case CivilTimeError.invalidTime: return "Revisa fecha, hora HH:mm y zona horaria."
+        case CivilTimeError.invalidTime: return "Revisa la fecha y la hora seleccionadas."
         case RetrospectiveError.invalidDuration: return "Introduce una duración positiva en minutos."
         case RetrospectiveError.outsideAcademicPeriod: return "El bloque debe estar dentro del periodo académico."
         default: return sessionEditMessage(value)
