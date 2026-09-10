@@ -2,6 +2,7 @@ import Foundation
 
 public struct ProfileSnapshot: Sendable {
     public let teacherID: UUID
+    public let username: String?
     public let contexts: [TeachingContext]
     public let onboardingCompleted: Bool
     public let pendingSessions: Int

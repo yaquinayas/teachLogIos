@@ -4,6 +4,7 @@ import UIKit
 struct HomeView: View {
     @Bindable var model: HomeViewModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selection: HomeViewModel.Selection = .start
     @State private var picker: ActivityPickerModel?
     @State private var confirmCompletion = false
@@ -55,13 +56,22 @@ struct HomeView: View {
                 .disabled(model.isWorking)
             } else {
                 Section {
-                    Button("Iniciar sesión") { open(.start) }
+                    Button { open(.start) } label: {
+                        Text("Iniciar sesión")
+                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(colorScheme == .dark ? TeachLogColors.darkBackground : .white)
+                    }
                         .buttonStyle(.borderedProminent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: 48)
                         .disabled(model.isWorking || model.contexts.isEmpty || model.snapshot == nil || model.snapshot?.remoteConflict == true)
                         .accessibilityIdentifier("home.start")
-                    Button("Registrar actividad pasada") { model.registerPast() }
-                        .disabled(!model.canRegisterPast || model.isWorking).accessibilityIdentifier("home.retrospective")
+                    Button { model.registerPast() } label: {
+                        Text("Registrar actividad pasada").frame(maxWidth: .infinity)
+                    }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .disabled(!model.canRegisterPast || model.isWorking)
+                        .accessibilityIdentifier("home.retrospective")
                     if model.contexts.isEmpty {
                         Text("No hay contextos docentes disponibles. Actualiza la información para consultar los asignados a tu cuenta.").foregroundStyle(.secondary)
                     }

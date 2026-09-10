@@ -10,6 +10,7 @@ import SwiftUI
 @main
 struct teachLogApp: App {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @State private var model: AppSessionModel?
     private let syncCoordinator: OpportunisticSyncCoordinator?
     private let connectivityMonitor: ConnectivityMonitor?
@@ -109,6 +110,7 @@ struct teachLogApp: App {
                     ContentUnavailableView("Configuración no disponible", systemImage: "exclamationmark.triangle", description: Text("No fue posible iniciar TeachLog con la configuración de esta versión."))
                 }
             }
+            .tint(colorScheme == .dark ? TeachLogColors.darkPrimary : TeachLogColors.lightPrimary)
             .task { await syncCoordinator?.enteredForeground() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await syncCoordinator?.enteredForeground() } }

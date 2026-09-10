@@ -35,6 +35,14 @@ private actor AuthTransport: HTTPTransport {
     }
 }
 
+private actor LoginTransport: HTTPTransport {
+    func send(_ request: URLRequest) throws -> HTTPResponse {
+        let response = LoginResponseDTO(accessToken: OnboardingTestFixtures.token, refreshToken: "refresh",
+                                        tokenType: "Bearer", expiresIn: 3600)
+        return HTTPResponse(data: try JSONEncoder().encode(response), statusCode: 200)
+    }
+}
+
 private actor SuspendedTransport: HTTPTransport {
     private var response: CheckedContinuation<HTTPResponse, Never>?
     private var waiting: CheckedContinuation<Void, Never>?
@@ -89,8 +97,9 @@ private actor SuspendedCredentialSave: CredentialStore {
 
 struct AuthenticationRepositoryTests {
     private let base = URL(string: "https://example.com/")!
-    private func credentials(expiresIn: Int64 = 3600) -> Credentials {
-        Credentials(accessToken: "old", refreshToken: "original", tokenType: "Bearer", expiresIn: expiresIn, issuedAt: Date())
+    private func credentials(expiresIn: Int64 = 3600, username: String? = nil) -> Credentials {
+        Credentials(accessToken: "old", refreshToken: "original", tokenType: "Bearer",
+                    expiresIn: expiresIn, issuedAt: Date(), username: username)
     }
 
     @Test func logoutRejectsLateProtectedResponse() async throws {
@@ -165,6 +174,25 @@ struct AuthenticationRepositoryTests {
         _ = try await repository.sendAuthorized(URLRequest(url: base))
         #expect(await transport.refreshCount == 1)
         #expect(await transport.authorizedCount == 1)
+    }
+
+    @Test func refreshPreservesStoredUsername() async throws {
+        let store = MemoryCredentials(credentials(expiresIn: 10, username: "docente@unicauca.edu.co"))
+        let repository = DefaultAuthenticationRepository(store: store, transport: AuthTransport(), authBaseURL: base)
+        _ = try await repository.sendAuthorized(URLRequest(url: base))
+        #expect(await store.read()?.username == "docente@unicauca.edu.co")
+        #expect(try await repository.username() == "docente@unicauca.edu.co")
+    }
+
+    @Test func loginStoresTrimmedUsernameWithCredentials() async throws {
+        let repository = DefaultAuthenticationRepository(store: MemoryCredentials(nil), transport: LoginTransport(), authBaseURL: base)
+        try await repository.login(email: " docente@unicauca.edu.co ", password: "password")
+        #expect(try await repository.username() == "docente@unicauca.edu.co")
+    }
+
+    @Test func legacyCredentialsWithoutUsernameRemainDecodable() throws {
+        let data = Data(#"{"accessToken":"old","refreshToken":"refresh","tokenType":"Bearer","expiresIn":3600,"issuedAt":0}"#.utf8)
+        #expect(try JSONDecoder().decode(Credentials.self, from: data).username == nil)
     }
 
     @Test func failedRefreshClearsCredentials() async throws {

@@ -39,7 +39,7 @@ actor LiveUITestCredentials: CredentialStore {
             .replacingOccurrences(of: "=", with: "")
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
         value = Credentials(accessToken: "fixture.\(payload).fixture", refreshToken: "fixture",
-                            tokenType: "Bearer", expiresIn: 3600, issuedAt: Date())
+                            tokenType: "Bearer", expiresIn: 3600, issuedAt: Date(), username: "docente@unicauca.edu.co")
     }
     func read() -> Credentials? { value }
     func save(_ credentials: Credentials) { value = credentials }

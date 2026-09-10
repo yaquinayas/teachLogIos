@@ -16,6 +16,7 @@ public actor DefaultProfileService: ProfileService {
 
     public func load() async throws -> ProfileSnapshot {
         guard try await authentication.teacherID() == teacherID else { throw AuthenticationError.sessionChanged }
+        let username = try await authentication.username()
         let contextItems = try await contexts.contexts().items
         let completed = try await onboarding.isCompleted()
         let sessions = try await tracking.recentSessions(teacherID: teacherID, limit: Int.max)
@@ -27,7 +28,7 @@ public actor DefaultProfileService: ProfileService {
             case .synced: break
             }
         }
-        return .init(teacherID: teacherID, contexts: contextItems, onboardingCompleted: completed,
+        return .init(teacherID: teacherID, username: username, contexts: contextItems, onboardingCompleted: completed,
                      pendingSessions: pending, sessionsRequiringReview: review)
     }
 }

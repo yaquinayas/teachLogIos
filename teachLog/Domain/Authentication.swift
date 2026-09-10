@@ -6,6 +6,17 @@ public struct Credentials: Codable, Sendable, Equatable {
     public let tokenType: String
     public let expiresIn: Int64
     public let issuedAt: Date
+    public let username: String?
+
+    public init(accessToken: String, refreshToken: String, tokenType: String,
+                expiresIn: Int64, issuedAt: Date, username: String? = nil) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.tokenType = tokenType
+        self.expiresIn = expiresIn
+        self.issuedAt = issuedAt
+        self.username = username
+    }
 
     public var expiresAt: Date { issuedAt.addingTimeInterval(TimeInterval(expiresIn)) }
 

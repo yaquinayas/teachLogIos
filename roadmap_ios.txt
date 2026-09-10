@@ -1926,3 +1926,18 @@ Estado: RESUELTA por el usuario.
 - Validación: 6 pruebas unitarias temporales y 3 flujos UI correctos. El primer
   ciclo combinado del editor falló después de cerrar el selector, en un paso de
   distribución existente; su repetición aislada completó el ciclo correctamente.
+
+HITO UX — PERFIL, ACCIONES DE HOME Y PALETA — 2026-09-10
+✅ Perfil deja de exponer el UUID técnico y muestra el correo usado en login.
+   El contrato solo garantiza `sub` en el JWT, por lo que el correo se conserva
+   junto con las credenciales en Keychain y sobrevive a la rotación por refresh.
+   Credenciales anteriores siguen siendo decodificables y muestran “Correo no
+   disponible” hasta que el usuario vuelva a autenticarse.
+✅ Las acciones “Iniciar sesión” y “Registrar actividad pasada” usan ancho y
+   altura uniformes, texto centrado y jerarquía nativa rellena/bordeada.
+✅ La paleta Android ya estaba representada exactamente por TeachLogColors; se
+   aplica como tint global adaptativo: Purple40 en claro y Purple80 en oscuro.
+   El texto del botón primario usa contraste específico para cada apariencia.
+✅ Validación: 14 pruebas unitarias de autenticación y el flujo UI de sugerencias,
+   perfil y cierre de sesión completaron correctamente. El flujo UI verifica el
+   correo mostrado y la geometría uniforme de ambas acciones de Home.

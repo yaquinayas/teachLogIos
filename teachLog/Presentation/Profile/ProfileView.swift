@@ -8,7 +8,10 @@ struct ProfileView: View {
     var body: some View {
         Form {
             if let profile = model.snapshot {
-                Section("Cuenta") { LabeledContent("Identificador docente", value: profile.teacherID.uuidString) }
+                Section("Cuenta") {
+                    LabeledContent("Correo", value: profile.username ?? "Correo no disponible")
+                        .accessibilityIdentifier("profile.username")
+                }
                 Section("Estado") {
                     LabeledContent("Encuesta inicial") {
                         Text(profile.onboardingCompleted ? "Completada" : "Pendiente")

@@ -9,7 +9,12 @@ final class SuggestionsAndProfileUITests: XCTestCase {
         app.launch()
 
         let start = app.buttons["home.start"]
-        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        let retrospective = app.buttons["home.retrospective"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        XCTAssertTrue(retrospective.exists)
+        XCTAssertEqual(start.frame.width, retrospective.frame.width, accuracy: 2)
+        XCTAssertEqual(start.frame.midX, retrospective.frame.midX, accuracy: 2)
+        start.tap()
         let suggest = app.buttons["Sugerir una actividad"]
         XCTAssertTrue(suggest.waitForExistence(timeout: 10)); suggest.tap()
         XCTAssertTrue(app.navigationBars["Sugerir actividad"].waitForExistence(timeout: 10))
@@ -20,6 +25,9 @@ final class SuggestionsAndProfileUITests: XCTestCase {
         app.navigationBars["Seleccionar actividad"].buttons["Cancelar"].tap()
 
         app.tabBars.buttons["Perfil"].tap()
+        let username = app.staticTexts["profile.username"]
+        XCTAssertTrue(username.waitForExistence(timeout: 10))
+        XCTAssertTrue(username.label.contains("docente@unicauca.edu.co"))
         XCTAssertTrue(app.staticTexts["Programación"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["profile.onboarding"].label.contains("Completada"))
         app.buttons["profile.logout"].tap()
