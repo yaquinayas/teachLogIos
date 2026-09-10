@@ -23,13 +23,8 @@ struct ContentView: View {
             }
             .tabItem { Label("Historial", systemImage: "calendar") }
             NavigationStack {
-                Form {
-                    LabeledContent("Encuesta inicial", value: "Completada")
-                    Button("Cerrar sesión") { Task { await model.logout() } }
-                        .disabled(model.isBusy)
-                    if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
-                }
-                .navigationTitle("Perfil")
+                if let profile = model.profile { ProfileView(model: profile, isBusy: model.isBusy) { await model.logout() } }
+                else { ProgressView("Cargando perfil") }
             }
             .tabItem { Label("Perfil", systemImage: "person") }
         }

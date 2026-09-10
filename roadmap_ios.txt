@@ -702,8 +702,8 @@ Corrección del rango depende de S08.
 S08 EN CURSO — Retrospectivo secuencial persistente, resolución explícita de DST,
 conflictos locales/remotos paginados y recuperación desde cuatro horas implementados.
 Validación autenticada contra backend y auditoría completa de accesibilidad pendientes.
-S09 EN CURSO — CRUD docente de sugerencias integrado desde el selector de
-actividades. Perfil funcional y validación autenticada real pendientes.
+S09 EN CURSO — CRUD docente de sugerencias y Perfil funcional integrados.
+Validación autenticada real y pruebas UI específicas pendientes.
 S10 PENDIENTE — Sincronización oportunista.
 S11 PENDIENTE — Salud; implementación condicionada al acuerdo D08.
 S12 PENDIENTE — Sincronización de salud; depende de S11/D08.
@@ -1843,4 +1843,14 @@ HITO S09 — SUGERENCIAS DE ACTIVIDADES — 2026-09-10
    rechaza antes de realizar una solicitud.
 ✅ Compilación Debug para simulador y 2 pruebas de repositorio correctas.
 [ ] Fixtures/UI tests del flujo completo y validación autenticada contra backend.
-[ ] Perfil continúa pendiente dentro de S09.
+✅ Perfil se implementa en el incremento siguiente del mismo S09.
+
+HITO S09 — PERFIL FUNCIONAL — 2026-09-10
+✅ Perfil sustituye el placeholder y muestra únicamente información disponible:
+   UUID del claim sub, contextos docentes, onboarding y resumen local de sync.
+✅ No se inventan nombre, correo ni endpoint de perfil. HealthKit continúa fuera
+   del flujo hasta S11 y no solicita permisos al iniciar.
+✅ Logout reutiliza el flujo existente, limpia credenciales y modelos de
+   presentación sin borrar sesiones ni outbox persistida.
+✅ Compilación Debug correcta y suite completa: 136 pruebas en 29 suites.
+[ ] Prueba UI específica de Perfil/logout con pendientes y validación real.

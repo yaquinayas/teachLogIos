@@ -10,20 +10,24 @@ final class AppSessionModel {
     private(set) var responseSubmitted = false
     private(set) var home: HomeViewModel?
     private(set) var history: HistoryViewModel?
+    private(set) var profile: ProfileViewModel?
     var errorMessage: String?
     private let authentication: any AuthenticationRepository
     private let onboarding: any OnboardingRepository
     private var submissionID = UUID()
     private let makeHome: (@MainActor () async throws -> HomeViewModel)?
     private let makeHistory: (@MainActor () async throws -> HistoryViewModel)?
+    private let makeProfile: (@MainActor () async throws -> ProfileViewModel)?
 
     init(authentication: any AuthenticationRepository, onboarding: any OnboardingRepository,
          makeHome: (@MainActor () async throws -> HomeViewModel)? = nil,
-         makeHistory: (@MainActor () async throws -> HistoryViewModel)? = nil) {
+         makeHistory: (@MainActor () async throws -> HistoryViewModel)? = nil,
+         makeProfile: (@MainActor () async throws -> ProfileViewModel)? = nil) {
         self.authentication = authentication
         self.onboarding = onboarding
         self.makeHome = makeHome
         self.makeHistory = makeHistory
+        self.makeProfile = makeProfile
     }
 
     func restore() async {
@@ -73,6 +77,7 @@ final class AppSessionModel {
             try await authentication.logout()
             home?.deactivate(); home = nil
             history?.deactivate(); history = nil
+            profile?.deactivate(); profile = nil
             resetForm()
             errorMessage = nil
             route = .login
@@ -113,6 +118,8 @@ final class AppSessionModel {
             self?.history?.deactivate(); self?.history = nil
             self?.resetForm(); self?.route = .login
         }
+        profile?.deactivate()
+        profile = try await makeProfile?()
         route = .main
     }
 

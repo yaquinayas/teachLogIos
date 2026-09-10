@@ -75,6 +75,10 @@ struct teachLogApp: App {
                             })
                     })
                 })
+            }, makeProfile: {
+                let teacherID = try await authentication.teacherID()
+                return ProfileViewModel(service: DefaultProfileService(teacherID: teacherID,
+                    authentication: authentication, onboarding: onboarding, contexts: contexts, tracking: tracking))
             }))
         } catch {
             _model = State(initialValue: nil)
