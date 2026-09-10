@@ -72,8 +72,8 @@ import Testing
         let container = try TeachLogPersistence.makeContainer(url: directory.appendingPathComponent("test.store"))
         let repository = SwiftDataTrackingRepository(modelContainer: container)
         let (id, receipt) = try await seed(repository)
-        let first = try #require(receipt.eventIDs.first), remaining = Set(receipt.eventIDs.dropFirst())
-        try await repository.acknowledge(teacherID: teacher, sentIDs: [first], accepted: [first], ignored: [], rejected: [])
+        let first = try #require(receipt.eventIDs.first), remaining = Set(receipt.eventIDs)
+        try await repository.acknowledge(teacherID: teacher, sentIDs: remaining, accepted: [first], ignored: [], rejected: [])
         if state != .pending { try await repository.beginAttempt(teacherID: teacher, eventIDs: remaining, at: Date()) }
         if state == .error {
             try await repository.acknowledge(teacherID: teacher, sentIDs: remaining, accepted: [], ignored: [], rejected: remaining)

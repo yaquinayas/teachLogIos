@@ -111,6 +111,7 @@ func sessionEditMessage(_ error: Error) -> String {
         return "No está disponible el contexto docente de esta sesión."
     case DraftValidationError.unclassifiedPeriod, DraftValidationError.unclassifiedTime:
         return "Asigna una actividad a todo el periodo antes de confirmar."
+    case TrackingError.batchTooLarge: return "La edición supera el límite de 50 cambios. Reduce los ajustes antes de guardar."
     case SessionEditPlanError.noChanges: return "No hay cambios para guardar."
     case SessionEditPlanError.unsafeEventOrder: return "Esta distribución requiere revisión. No se guardaron cambios."
     case SessionEditDraftError.draftAlreadyPrepared, SessionEditDraftError.preparationNotConfirmed:

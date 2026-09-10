@@ -21,7 +21,7 @@ actor TrackingSyncService {
         let teacherID = try await authentication.teacherID()
         if let expected, expected != teacherID { throw AuthenticationError.sessionChanged }
         try await repository.recoverInterruptedAttempts(teacherID: teacherID)
-        let events = try await repository.pendingEvents(teacherID: teacherID, limit: 100)
+        let events = try await repository.nextBatch(teacherID: teacherID)
         guard !events.isEmpty else { return }
         let ids = Set(events.map(\.id))
         var request = URLRequest(url: baseURL.appendingPathComponent("activity-events/batch"))

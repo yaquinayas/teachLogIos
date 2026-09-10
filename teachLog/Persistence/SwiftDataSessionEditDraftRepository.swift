@@ -61,6 +61,7 @@ extension SwiftDataTrackingRepository: SessionEditDraftRepository {
         }))
         guard prior.allSatisfy({ $0.occurredAt <= at }) else { throw TrackingError.invalidTimestamp }
         let plan = try SessionEditPlan(draft: draft)
+        guard plan.events.count <= 50 else { throw TrackingError.batchTooLarge }
         let session = try find(id: sessionID, teacherID: teacherID)
         let storedSegments = try modelContext.fetch(FetchDescriptor<ActivitySegmentRecord>(predicate: #Predicate { $0.sessionId == sessionID }))
         let originalSegments = Dictionary(uniqueKeysWithValues: draft.original.segments.map { ($0.id, $0) })

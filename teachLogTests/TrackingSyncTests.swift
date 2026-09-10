@@ -55,6 +55,70 @@ struct TrackingSyncTests {
         return TrackingSyncService(repository: repository, authentication: auth, baseURL: baseURL)
     }
 
+    @Test func ordinaryBatchesStopAtFiftyWithoutLosingRemainder() async throws {
+        let repository = try repository(), teacher = OnboardingTestFixtures.teacherID
+        let start = Date(timeIntervalSince1970: 1000)
+        for index in 0..<17 {
+            let date = start.addingTimeInterval(Double(index * 10))
+            let live = try await repository.start(teacherID: teacher, contextID: UUID(),
+                activity: .init(id: UUID(), name: nil), at: date)
+            _ = try await repository.apply(.sessionCompleted, sessionID: live.id, teacherID: teacher, at: date.addingTimeInterval(1))
+        }
+        let transport = TrackingTransport(.partial)
+        let sync = service(repository, transport: transport)
+        try await sync.synchronize()
+        let body = try #require(await transport.bodies.first)
+        #expect(try JSONDecoder().decode(EventBatchRequestDTO.self, from: body).events.count == 50)
+        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100).count == 50)
+    }
+
+    @Test func preparedBatchIsSeparateAndPartialAcknowledgementConfirmsNone() async throws {
+        let repository = try repository(), teacher = OnboardingTestFixtures.teacherID
+        let start = Date(timeIntervalSince1970: 1000)
+        let live = try await repository.start(teacherID: teacher, contextID: UUID(), activity: .init(id: UUID(), name: nil), at: start)
+        let completed = try await repository.apply(.sessionCompleted, sessionID: live.id, teacherID: teacher, at: start.addingTimeInterval(100))
+        var draft = try SessionEditDraft(session: completed)
+        var distribution = try draft.distribution(periodID: draft.periods[0].id)
+        try distribution.reduceLast(endingAt: start.addingTimeInterval(50))
+        try distribution.append(activity: .init(id: UUID(), name: nil))
+        try draft.confirm(distribution)
+        try await repository.saveDraft(draft, teacherID: teacher)
+        let receipt = try await repository.prepareDraft(sessionID: live.id, teacherID: teacher, at: start.addingTimeInterval(101))
+        let first = try await repository.nextBatch(teacherID: teacher)
+        #expect(first.count == 3)
+        let firstIDs = Set(first.map(\.id))
+        try await repository.acknowledge(teacherID: teacher, sentIDs: firstIDs, accepted: firstIDs, ignored: [], rejected: [])
+        #expect(try await repository.nextBatch(teacherID: teacher).map(\.id) == receipt.eventIDs)
+        let transport = TrackingTransport(.partial), sync = service(repository, transport: transport)
+        try await sync.synchronize()
+        #expect(try await repository.nextBatch(teacherID: teacher).map(\.id) == receipt.eventIDs)
+        try await sync.synchronize()
+        let bodies = await transport.bodies
+        #expect(bodies.count == 2 && bodies[0] == bodies[1])
+    }
+
+    @Test func oversizedPreparationPreservesOriginalAndDraft() async throws {
+        let repository = try repository(), teacher = OnboardingTestFixtures.teacherID
+        let start = Date(timeIntervalSince1970: 1000)
+        let live = try await repository.start(teacherID: teacher, contextID: UUID(), activity: .init(id: UUID(), name: nil), at: start)
+        let original = try await repository.apply(.sessionCompleted, sessionID: live.id, teacherID: teacher, at: start.addingTimeInterval(102))
+        var periods: [DraftActivityPeriod] = []
+        for index in 0..<51 {
+            let id: UUID = index == 0 ? original.segments[0].id : UUID()
+            let begin = start.addingTimeInterval(Double(index) * 2)
+            let end = begin.addingTimeInterval(2)
+            periods.append(DraftActivityPeriod(id: id, activity: original.segments[0].activity, startedAt: begin, endedAt: end))
+        }
+        let draft = try SessionEditDraft(restoring: original, periods: periods)
+        try await repository.saveDraft(draft, teacherID: teacher)
+        await #expect(throws: TrackingError.batchTooLarge) {
+            try await repository.prepareDraft(sessionID: live.id, teacherID: teacher, at: start.addingTimeInterval(103))
+        }
+        #expect(try await repository.session(id: live.id, teacherID: teacher) == original)
+        #expect(try await repository.loadDraft(sessionID: live.id, teacherID: teacher)?.periods == periods)
+        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100).count == 3)
+    }
+
     @Test func timeoutRetriesExactOriginalBatch() async throws {
         let repository = try repository()
         try await seed(repository)

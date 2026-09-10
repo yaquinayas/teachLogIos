@@ -1746,3 +1746,18 @@ D08 — Respuesta nueva del usuario: «las mismas de healtConnect».
    de identidad/fuentes/eliminaciones; no inventar fecha de modificación usando
    endDate. La autorización no equivale a validación del backend ni dispositivo.
 [ ] S09–S13 conservan requisitos de implementación, dispositivo y producción.
+
+HITO O10/O11 — LOTES ATÓMICOS DE TRACKING
+✅ TrackingRepository.nextBatch y SwiftDataTrackingRepository seleccionan hasta
+   50 eventos ordinarios; una preparación tiene envío separado e indivisible.
+   beginAttempt/acknowledge rechazan selección parcial del lote preparado.
+✅ SwiftDataSessionEditDraftRepository rechaza más de 50 eventos antes de mutar
+   sesión/outbox; TimeEditorViewModel informa el límite sin perder el borrador.
+✅ ACK completo accepted/ignored confirma la preparación; respuesta parcial la
+   conserva íntegra pendiente; un rejected marca todos sus eventos ERROR.
+✅ TrackingSyncTests verifica límite, separación, reintento de ACK parcial con
+   cuerpo idéntico y preparación excesiva sin modificación. Tests de cierre
+   adaptados a envío completo según Android. 116 pruebas/25 suites correctas.
+   Log: /private/tmp/teachlog-atomic-batch-tests.log. git diff --check correcto.
+[ ] Un PREPARED legado con ACK parcial anterior o más de 50 eventos se conserva
+   y no se divide ni reescribe automáticamente; requiere revisión explícita.

@@ -185,6 +185,32 @@ actor SwiftDataTrackingRepository: TrackingRepository {
         }
     }
 
+    private func preparedGroups(teacherID: UUID) throws -> [Set<UUID>] {
+        try modelContext.fetch(FetchDescriptor<SessionEditDraftRecord>(predicate: #Predicate {
+            $0.teacherId == teacherID && $0.status == "PREPARED"
+        })).map { draft in
+            guard let data = draft.preparedEventIDsData else { throw TrackingError.invalidStoredData }
+            let ids = try JSONDecoder().decode([UUID].self, from: data)
+            guard !ids.isEmpty, Set(ids).count == ids.count else { throw TrackingError.invalidStoredData }
+            return Set(ids)
+        }
+    }
+
+    func nextBatch(teacherID: UUID) throws -> [PendingEvent] {
+        let pending = try pendingEvents(teacherID: teacherID, limit: 50)
+        let groups = try preparedGroups(teacherID: teacherID)
+        for (index, event) in pending.enumerated() {
+            guard let group = groups.first(where: { $0.contains(event.id) }) else { continue }
+            // Send earlier ordinary events first; a prepared edit gets its own request.
+            if index > 0 { return Array(pending.prefix(index)) }
+            guard group.count <= 50 else { throw TrackingError.batchTooLarge }
+            let batch = try pendingEvents(teacherID: teacherID, limit: Int.max).filter { group.contains($0.id) }
+            guard Set(batch.map(\.id)) == group else { throw TrackingError.invalidStoredData }
+            return batch
+        }
+        return pending
+    }
+
     func pendingEvents(teacherID: UUID, limit: Int) throws -> [PendingEvent] {
         guard limit > 0 else { return [] }
         var descriptor = FetchDescriptor<PendingEventRecord>(
@@ -210,7 +236,23 @@ actor SwiftDataTrackingRepository: TrackingRepository {
             let records = try modelContext.fetch(FetchDescriptor<PendingEventRecord>(predicate: #Predicate { $0.teacherId == teacherID }))
                 .filter { sentIDs.contains($0.id) }
             guard Set(records.map(\.id)) == sentIDs else { throw TrackingError.invalidAcknowledgement }
+            let groups = try preparedGroups(teacherID: teacherID).filter { !$0.isDisjoint(with: sentIDs) }
+            for group in groups {
+                guard group.isSubset(of: sentIDs) else { throw TrackingError.invalidAcknowledgement }
+            }
             for record in records {
+                if let group = groups.first(where: { $0.contains(record.id) }) {
+                    if !group.isDisjoint(with: rejected) {
+                        record.syncState = SyncState.error.rawValue
+                        record.lastError = "Prepared batch rejected by server"
+                    } else if group.isSubset(of: accepted.union(ignored)) {
+                        record.syncState = SyncState.synced.rawValue
+                        record.lastError = nil
+                    } else {
+                        record.syncState = SyncState.pending.rawValue
+                    }
+                    continue
+                }
                 if accepted.contains(record.id) || ignored.contains(record.id) {
                     record.syncState = SyncState.synced.rawValue
                     record.lastError = nil
@@ -230,6 +272,9 @@ actor SwiftDataTrackingRepository: TrackingRepository {
             let records = try eventRecords(teacherID: teacherID, ids: eventIDs)
             guard records.allSatisfy({ $0.syncState == SyncState.pending.rawValue && $0.attemptCount < Int.max }) else {
                 throw TrackingError.invalidTransition
+            }
+            for group in try preparedGroups(teacherID: teacherID) where !group.isDisjoint(with: eventIDs) {
+                guard group.isSubset(of: eventIDs) else { throw TrackingError.invalidTransition }
             }
             let batchID = UUID()
             for record in records {
