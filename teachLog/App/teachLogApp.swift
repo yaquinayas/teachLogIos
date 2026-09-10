@@ -9,7 +9,10 @@ import SwiftUI
 
 @main
 struct teachLogApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: AppSessionModel?
+    private let syncCoordinator: OpportunisticSyncCoordinator?
+    private let connectivityMonitor: ConnectivityMonitor?
 
     init() {
         do {
@@ -34,6 +37,11 @@ struct teachLogApp: App {
             let catalog = DefaultActivityCatalogRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, cache: cache)
             let contexts = DefaultTeachingContextsRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, cache: cache)
             let sync = TrackingSyncService(repository: tracking, authentication: authentication, baseURL: configuration.trackingBaseURL)
+            let syncCoordinator = OpportunisticSyncCoordinator { try? await sync.synchronize() }
+            self.syncCoordinator = syncCoordinator
+            let connectivityMonitor = ConnectivityMonitor(coordinator: syncCoordinator)
+            self.connectivityMonitor = connectivityMonitor
+            connectivityMonitor.start()
             _model = State(initialValue: AppSessionModel(authentication: authentication, onboarding: onboarding, makeHome: {
                 let teacherID = try await authentication.teacherID()
                 let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
@@ -81,16 +89,24 @@ struct teachLogApp: App {
                     authentication: authentication, onboarding: onboarding, contexts: contexts, tracking: tracking))
             }))
         } catch {
+            syncCoordinator = nil
+            connectivityMonitor = nil
             _model = State(initialValue: nil)
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            if let model {
-                AuthenticationRootView(model: model)
-            } else {
-                ContentUnavailableView("Configuración no disponible", systemImage: "exclamationmark.triangle", description: Text("No fue posible iniciar TeachLog con la configuración de esta versión."))
+            Group {
+                if let model {
+                    AuthenticationRootView(model: model)
+                } else {
+                    ContentUnavailableView("Configuración no disponible", systemImage: "exclamationmark.triangle", description: Text("No fue posible iniciar TeachLog con la configuración de esta versión."))
+                }
+            }
+            .task { await syncCoordinator?.enteredForeground() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await syncCoordinator?.enteredForeground() } }
             }
         }
     }

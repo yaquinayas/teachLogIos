@@ -1869,3 +1869,16 @@ AUDITORÍA DE PENDIENTES ANTERIORES A S08/S09 — 2026-09-10
    esos servicios o del dispositivo.
 [ ] HealthKit permanece excluido por solicitud del usuario y por las decisiones
    contractuales centralizadas en porDefinirIos.txt.
+
+HITO S10 — FOREGROUND Y RECUPERACIÓN DE CONECTIVIDAD — 2026-09-10
+✅ Un coordinador único dispara la sincronización oportunista al abrir/activar la
+   escena y únicamente cuando la conectividad pasa de no disponible a disponible.
+✅ NWPathMonitor queda encapsulado en App y delega al actor TrackingSyncService;
+   los intentos conservan su coordinación e identidad por usuario autenticado.
+✅ Pruebas unitarias verifican activaciones repetidas y que el estado inicial o
+   notificaciones duplicadas de red no generen falsos eventos de recuperación.
+✅ Suite completa: 138 pruebas en 30 suites; compilación Debug incluida y
+   `git diff --check` correcto.
+[ ] BGAppRefreshTask, expiración, reprogramación y backoff quedan para el siguiente
+   incremento S10; requieren modificar modos de background y configuración del
+   target, con sus consecuencias documentadas previamente.
