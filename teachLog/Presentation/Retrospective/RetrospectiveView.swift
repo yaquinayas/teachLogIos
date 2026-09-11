@@ -2,7 +2,9 @@ import SwiftUI
 
 struct RetrospectiveView: View {
     @Bindable var model: RetrospectiveViewModel
+    let onSaved: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var confirmDiscard = false
     var body: some View {
         NavigationStack {
@@ -40,6 +42,8 @@ struct RetrospectiveView: View {
                 Text("Cerrar conserva el borrador. Sin conexión se comprueban conflictos locales; la sincronización puede requerir revisión posterior.").font(.footnote)
                 if model.draft != nil { Button("Descartar borrador", role: .destructive) { confirmDiscard = true } }
             }
+            .scrollContentBackground(.hidden)
+            .background(TeachLogColors.screenBackground(for: colorScheme))
             .disabled(model.busy)
             .navigationTitle("Actividad pasada")
             .toolbar {
@@ -54,7 +58,9 @@ struct RetrospectiveView: View {
                 Button("Cancelar", role: .cancel) {}
                 Button("Descartar", role: .destructive) { Task { await model.discard() } }
             }
-            .onChange(of: model.didSave) { _, saved in if saved { dismiss() } }
+            .onChange(of: model.didSave) { _, saved in
+                if saved { onSaved(); dismiss() }
+            }
         }.interactiveDismissDisabled(model.busy)
     }
     private func format(_ date: Date) -> String {

@@ -51,6 +51,7 @@ final class RetrospectiveUITests: XCTestCase {
         tap(app.staticTexts["Preparar clase"].firstMatch, app: app)
         tap(app.buttons["retro.save"], app: app)
         XCTAssertTrue(app.navigationBars["Inicio"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.staticTexts["home.notice"].label, "Actividad pasada guardada")
         XCTAssertFalse(app.staticTexts["Sesiones recientes"].exists)
         app.terminate(); app.launchArguments.removeAll { $0 == "--ui-test-offline" }; app.launch()
         XCTAssertTrue(app.buttons["home.start"].waitForExistence(timeout: 15))

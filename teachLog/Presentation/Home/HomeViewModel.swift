@@ -111,6 +111,7 @@ import Observation
     func complete() async {
         if await perform({ try await self.service.complete() }) { notice = "Sesión finalizada" }
     }
+    func retrospectiveDidSave() { notice = "Actividad pasada guardada" }
     private func perform(_ action: () async throws -> Void) async -> Bool {
         guard enabled, !isWorking else { return false }
         isWorking = true; errorMessage = nil; notice = nil

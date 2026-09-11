@@ -14,7 +14,9 @@ struct HomeView: View {
 
     var body: some View {
         List {
-            if let notice = model.notice { Text(notice).foregroundStyle(.green).accessibilityIdentifier("home.notice") }
+            if let notice = model.notice {
+                ConfirmationBanner(message: notice).accessibilityIdentifier("home.notice")
+            }
             if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
             if model.snapshot?.remoteVerificationPending == true {
                 Text("Verificación del servidor pendiente.").font(.footnote).foregroundStyle(.secondary)
@@ -99,6 +101,8 @@ struct HomeView: View {
             }
             if model.isRefreshing { ProgressView("Actualizando") }
         }
+        .scrollContentBackground(.hidden)
+        .background(TeachLogColors.screenBackground(for: colorScheme))
         .navigationTitle("Inicio")
         .toolbar {
             Button { Task { await model.refresh() } } label: { Label("Actualizar", systemImage: "arrow.clockwise") }
@@ -134,8 +138,8 @@ struct HomeView: View {
         }
         .sheet(item: $model.recoveryEditor, onDismiss: { Task { await model.refresh() } }) { editor in TimeEditorView(model: editor) }
         .sheet(item: $model.pendingEditor, onDismiss: { Task { await model.refresh() } }) { editor in TimeEditorView(model: editor) }
-        .sheet(item: $model.retrospective, onDismiss: { Task { await model.refresh() } }) { model in
-            RetrospectiveView(model: model)
+        .sheet(item: $model.retrospective, onDismiss: { Task { await model.refresh() } }) { retrospective in
+            RetrospectiveView(model: retrospective, onSaved: model.retrospectiveDidSave)
         }
         .sheet(item: $picker) { picker in
             ActivityPickerView(model: picker) { await model.select($0, for: selection) }

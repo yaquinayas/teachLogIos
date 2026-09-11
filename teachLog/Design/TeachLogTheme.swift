@@ -16,4 +16,38 @@ public enum TeachLogColors {
     public static let darkBackground = Color(red: 0x1C/255.0, green: 0x1B/255.0, blue: 0x1F/255.0)
     public static let darkText = Color(red: 0xE6/255.0, green: 0xE1/255.0, blue: 0xE5/255.0)
     public static let darkError = Color(red: 0xF2/255.0, green: 0xB8/255.0, blue: 0xB5/255.0)
+
+    public static func screenBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0x27/255.0, green: 0x24/255.0, blue: 0x2C/255.0)
+            : lightBackground
+    }
+
+    public static func confirmationForeground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0x8D/255.0, green: 0xE1/255.0, blue: 0xD5/255.0)
+            : Color(red: 0x00/255.0, green: 0x63/255.0, blue: 0x59/255.0)
+    }
+
+    public static func confirmationBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0x1D/255.0, green: 0x45/255.0, blue: 0x40/255.0)
+            : Color(red: 0xD1/255.0, green: 0xF5/255.0, blue: 0xEF/255.0)
+    }
+}
+
+struct ConfirmationBanner: View {
+    let message: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Label(message, systemImage: "checkmark.circle.fill")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(TeachLogColors.confirmationForeground(for: colorScheme))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
+            .background(TeachLogColors.confirmationBackground(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityElement(children: .combine)
+    }
 }

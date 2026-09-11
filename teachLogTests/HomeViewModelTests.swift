@@ -123,4 +123,11 @@ private actor HomeTestEditorService: SessionTimeEditing {
             #expect(model.pendingEditor?.id == sessionID)
         }
     }
+
+    @Test func retrospectiveSavePublishesConfirmation() async throws {
+        try await withModel(failure: .network) { model, _ in
+            model.retrospectiveDidSave()
+            #expect(model.notice == "Actividad pasada guardada")
+        }
+    }
 }

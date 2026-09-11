@@ -1976,3 +1976,15 @@ Estado: RESUELTA por el usuario.
 - Validación: suite unitaria completa correcta y flujo UI del editor correcto en
   iPhone 17 Simulator, incluyendo ausencia de cambio de horario, selección de
   actividad, conservación del minuto digitado, persistencia y sincronización.
+
+AJUSTE UI — CONFIRMACIONES Y CONTRASTE OSCURO — 2026-09-10
+- Guardar una actividad pasada publica “Actividad pasada guardada” en Home con
+   el mismo componente de confirmación utilizado al finalizar una sesión.
+- La confirmación deja de usar verde puro: emplea una paleta turquesa semántica,
+   fondo contenido, icono y contraste adaptado a modo claro y oscuro.
+- Home y registro retrospectivo usan una superficie gris-violeta menos cerrada
+   en modo oscuro; en modo claro conservan el fondo acordado de la aplicación.
+- Validación: 5 pruebas unitarias de Home y el ciclo UI retrospectivo normal
+   pasaron; este último verificó el mensaje exacto al volver a Home. La variante
+   UI con Dynamic Type extremo quedó invalidada por bloqueos del simulador al
+   sintetizar gestos en Historial, después de completar la acción modificada.
