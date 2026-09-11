@@ -1971,11 +1971,10 @@ Estado: RESUELTA por el usuario.
   sustituye la corrección de rango documentada anteriormente para la UI.
 - Dividir un periodo requiere al menos 2 minutos disponibles. Cada parte debe
   conservar como mínimo 1 minuto; la validación se aplica también en dominio.
-- Seleccionar o reasignar la actividad actual conserva los minutos digitados.
-  El campo solo se limpia después de agregar efectivamente una nueva actividad.
-- Validación: suite unitaria completa correcta y flujo UI del editor correcto en
-  iPhone 17 Simulator, incluyendo ausencia de cambio de horario, selección de
-  actividad, conservación del minuto digitado, persistencia y sincronización.
+- La captura mediante minutos digitados fue sustituida el 2026-09-11 por el
+  selector de fin con reloj documentado en “Distribución por cards”.
+- Validación histórica del flujo anterior: suite unitaria y flujo UI del editor
+  correctos en iPhone 17 Simulator.
 
 AJUSTE UI — CONFIRMACIONES Y CONTRASTE OSCURO — 2026-09-10
 - Guardar una actividad pasada publica “Actividad pasada guardada” en Home con
@@ -2011,3 +2010,20 @@ Estado: RESUELTA por el usuario.
 - Validación: el ciclo UI completo comprobó que “Finalizada” y “Clasificada” no
   aparecen ni en la fila del Historial ni en el detalle de una sesión normal;
   compilación y prueba finalizaron correctamente en iPhone 17 Simulator.
+
+DECISIÓN UX — DISTRIBUCIÓN POR CARDS — 2026-09-11
+Estado: IMPLEMENTADA.
+- Cada actividad del editor se presenta con inicio, fin, duración y la acción
+  explícita “Distribuir este periodo”.
+- En la distribución solo la última card es editable: conserva el inicio fijo y
+  permite variar el fin hasta el límite del periodo original mediante reloj.
+- Con al menos 1 minuto restante se habilita “Agregar actividad”, que crea una
+  card “Actividad sin clasificar” desde el fin anterior hasta el límite original.
+- Las cards anteriores quedan bloqueadas. La última puede eliminarse mediante
+  papelera y devuelve todo su tiempo a la card anterior.
+- El proceso puede repetirse mientras cada actividad y cada remanente conserven
+  al menos 1 minuto. Confirmar exige clasificación completa y sin tiempo libre.
+- Validación: 9 pruebas unitarias de PeriodDistributionDraft, 18 pruebas integradas
+  de borrador/plan/ViewModel y 2 escenarios UI del editor pasaron. Se revisaron
+  capturas en tamaño normal y Dynamic Type Accessibility XXXL; el build Debug
+  para generic/platform=iOS fue correcto.

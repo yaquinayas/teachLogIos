@@ -34,14 +34,16 @@ struct TimeEditorView: View {
                     }
                     Section("Distribución") {
                         ForEach(draft.periods) { period in
-                            Button { model.distribute(periodID: period.id) } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(model.name(for: period))
-                                        .foregroundStyle(.primary)
-                                    Text("\(period.startedAt.formatted(date: .omitted, time: .standard)) — \(period.endedAt.formatted(date: .omitted, time: .standard))")
-                                        .font(.footnote).foregroundStyle(.secondary)
-                                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            }.buttonStyle(.plain).accessibilityIdentifier("editor.period.\(period.id)")
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(model.name(for: period)).font(.headline)
+                                LabeledContent("Inicio", value: period.startedAt.formatted(date: .omitted, time: .shortened))
+                                LabeledContent("Fin", value: period.endedAt.formatted(date: .omitted, time: .shortened))
+                                LabeledContent("Duración", value: periodDuration(period))
+                                Button("Distribuir este periodo") { model.distribute(periodID: period.id) }
+                                    .buttonStyle(.bordered)
+                                    .accessibilityIdentifier("editor.period.\(period.id)")
+                            }
+                            .padding(.vertical, 6)
                         }
                     }
                     if !draft.original.pauses.isEmpty {
@@ -82,5 +84,12 @@ struct TimeEditorView: View {
             .onChange(of: model.didDiscard) { _, discarded in if discarded { dismiss() } }
         }
         .interactiveDismissDisabled(model.isBusy)
+    }
+
+    private func periodDuration(_ period: DraftActivityPeriod) -> String {
+        let seconds = period.endedAt.timeIntervalSince(period.startedAt)
+        if seconds < 60 { return "Menos de 1 min" }
+        let minutes = Int(seconds / 60)
+        return "\(minutes) min"
     }
 }

@@ -5,12 +5,9 @@ struct PeriodDistributionView: View {
     let makePicker: () -> ActivityPickerModel?
     let onConfirm: (PeriodDistributionDraft) async -> String?
     @State private var draft: PeriodDistributionDraft
-    @State private var minutes = ""
     @State private var error: String?
     @State private var picker: ActivityPickerModel?
-    @State private var adding = false
     @State private var saving = false
-    @FocusState private var minutesFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
     init(selection: PeriodDistributionSelection, activityNames: [UUID: String], makePicker: @escaping () -> ActivityPickerModel?,
@@ -23,37 +20,60 @@ struct PeriodDistributionView: View {
             Form {
                 if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("distribution.error") }
                 Section("Actividades del periodo") {
-                    ForEach(draft.periods) { period in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(period.activity?.name ?? activityNames[period.id] ?? (period.activity == nil ? "Sin clasificar" : "Actividad sin nombre disponible"))
-                            Text("\(period.startedAt.formatted(date: .omitted, time: .standard)) — \(period.endedAt.formatted(date: .omitted, time: .standard))")
-                                .font(.footnote).foregroundStyle(.secondary)
+                    ForEach(Array(draft.periods.enumerated()), id: \.element.id) { index, period in
+                        let isLast = index == draft.periods.count - 1
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(name(for: period)).font(.headline)
+                                Spacer()
+                                if isLast && draft.periods.count > 1 {
+                                    Button(role: .destructive) { removeLast() } label: {
+                                        Label("Eliminar actividad", systemImage: "trash")
+                                            .labelStyle(.iconOnly)
+                                    }
+                                    .accessibilityIdentifier("distribution.remove")
+                                }
+                            }
+                            LabeledContent("Inicio", value: period.startedAt.formatted(date: .omitted, time: .shortened))
+                            if isLast {
+                                if draft.original.endedAt.timeIntervalSince(period.startedAt) >= 60 {
+                                    DatePicker("Fin", selection: lastEndBinding,
+                                               in: period.startedAt.addingTimeInterval(60) ... draft.original.endedAt,
+                                               displayedComponents: .hourAndMinute)
+                                        .accessibilityIdentifier("distribution.end")
+                                } else {
+                                    LabeledContent("Fin", value: period.endedAt.formatted(date: .omitted, time: .shortened))
+                                }
+                                LabeledContent("Duración", value: duration(period))
+                                Button(period.activity == nil ? "Seleccionar actividad" : "Cambiar actividad") {
+                                    openPicker()
+                                }
+                                .accessibilityIdentifier("distribution.select")
+                            } else {
+                                LabeledContent("Fin", value: period.endedAt.formatted(date: .omitted, time: .shortened))
+                                LabeledContent("Duración", value: duration(period))
+                                Label("Periodo bloqueado", systemImage: "lock.fill")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
                         }
-                    }
-                }
-                Section("Última actividad") {
-                    Button("Seleccionar actividad") { openPicker(adding: false) }.accessibilityIdentifier("distribution.select")
-                    TextField("Duración en minutos", text: $minutes)
-                        .keyboardType(.decimalPad).focused($minutesFocused).accessibilityIdentifier("distribution.minutes")
-                    Button("Aplicar duración") { reduce() }.accessibilityIdentifier("distribution.reduce")
-                        .disabled(!draft.canSplitLast)
-                    Text("Solo puedes reducir o reasignar la última actividad. El tiempo restante se asigna al agregar otra.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if !draft.canSplitLast {
-                        Text("Se requieren al menos 2 minutos para dividir: 1 minuto para cada actividad.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        .padding(.vertical, 6)
                     }
                 }
                 if draft.remainingDuration >= 60 {
                     Section {
                         Text("Tiempo restante: \(draft.remainingDuration / 60, format: .number.precision(.fractionLength(0...2))) min")
-                        Button("Agregar actividad") { openPicker(adding: true) }.accessibilityIdentifier("distribution.add")
+                        Button("Agregar actividad") { appendUnclassified() }
+                            .accessibilityIdentifier("distribution.add")
                     }
                 }
-                if draft.periods.count > 1 {
-                    Button("Eliminar última actividad", role: .destructive) {
-                        do { try draft.removeLast(); minutes = ""; error = nil } catch { self.error = sessionEditMessage(error) }
-                    }.accessibilityIdentifier("distribution.remove")
+                Section {
+                    Button("Confirmar distribución") { confirm() }
+                        .disabled(saving || (try? draft.confirmedPeriods()) == nil)
+                        .accessibilityIdentifier("distribution.confirm")
+                    if (try? draft.confirmedPeriods()) == nil {
+                        Text("Asigna una actividad a todas las cards y distribuye todo el tiempo antes de confirmar.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
             .disabled(saving)
@@ -62,50 +82,54 @@ struct PeriodDistributionView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancelar") { dismiss() }.disabled(saving).accessibilityIdentifier("distribution.cancel")
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Confirmar") {
-                        saving = true
-                        Task {
-                            error = await onConfirm(draft)
-                            saving = false
-                            if error == nil { dismiss() }
-                        }
-                    }.disabled(saving || (try? draft.confirmedPeriods()) == nil).accessibilityIdentifier("distribution.confirm")
-                }
             }
             .sheet(item: $picker) { picker in
                 ActivityPickerView(model: picker) { activity in
-                    do {
-                        let reference = ActivityReference(id: activity.id, name: activity.name)
-                        if adding {
-                            try draft.append(activity: reference)
-                            minutes = ""
-                        } else {
-                            draft.assignLastActivity(reference)
-                        }
-                        error = nil
-                        return nil
-                    } catch { return sessionEditMessage(error) }
+                    draft.assignLastActivity(.init(id: activity.id, name: activity.name))
+                    error = nil
+                    return nil
                 }
             }
         }
         .interactiveDismissDisabled(saving)
     }
-    private func openPicker(adding: Bool) {
-        self.adding = adding
+    private var lastEndBinding: Binding<Date> {
+        Binding(
+            get: { draft.periods.last?.endedAt ?? draft.original.endedAt },
+            set: { end in
+                do { try draft.reduceLast(endingAt: end); error = nil }
+                catch PeriodDistributionError.minimumSplitDuration {
+                    error = "Cada actividad y el tiempo restante deben tener al menos 1 minuto."
+                } catch { self.error = "El fin debe estar dentro del periodo original." }
+            })
+    }
+    private func openPicker() {
         picker = makePicker()
         if picker == nil { error = "No está disponible el contexto docente de esta sesión." }
     }
-    private func reduce() {
-        guard let value = Double(minutes.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")),
-              value.isFinite, value > 0, let last = draft.periods.last else {
-            error = "Introduce una duración positiva en minutos."; return
+    private func appendUnclassified() {
+        do { try draft.appendUnclassified(); error = nil }
+        catch { self.error = sessionEditMessage(error) }
+    }
+    private func removeLast() {
+        do { try draft.removeLast(); error = nil }
+        catch { self.error = sessionEditMessage(error) }
+    }
+    private func confirm() {
+        saving = true
+        Task {
+            error = await onConfirm(draft)
+            saving = false
+            if error == nil { dismiss() }
         }
-        do {
-            try draft.reduceLast(endingAt: last.startedAt.addingTimeInterval(value * 60))
-            minutes = ""; minutesFocused = false; error = nil
-        } catch PeriodDistributionError.minimumSplitDuration {
-            self.error = "Cada actividad debe conservar al menos 1 minuto."
-        } catch { self.error = "La duración debe ser positiva y no superar la duración actual de la última actividad." }
+    }
+    private func name(for period: DraftActivityPeriod) -> String {
+        period.activity?.name ?? activityNames[period.id] ?? (period.activity == nil ? "Actividad sin clasificar" : "Actividad sin nombre disponible")
+    }
+    private func duration(_ period: DraftActivityPeriod) -> String {
+        let seconds = period.endedAt.timeIntervalSince(period.startedAt)
+        if seconds < 60 { return "Menos de 1 min" }
+        let minutes = Int(seconds / 60)
+        return "\(minutes) min"
     }
 }

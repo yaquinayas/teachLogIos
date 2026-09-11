@@ -35,6 +35,7 @@ final class TimeEditorUITests: XCTestCase {
         openEditor(app)
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
         XCTAssertTrue(app.buttons["distribution.select"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.datePickers["distribution.end"].exists || app.staticTexts["Fin"].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Distribution accessibility text"
         screenshot.lifetime = .keepAlways
@@ -61,12 +62,8 @@ final class TimeEditorUITests: XCTestCase {
         openEditor(app)
         XCTAssertFalse(app.buttons["editor.range"].exists)
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
-        let minutes = app.textFields["distribution.minutes"]
-        tap(minutes, in: app)
-        minutes.typeText("1")
         tap(app.buttons["distribution.select"], in: app)
         tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, in: app)
-        XCTAssertEqual(minutes.value as? String, "1")
         tap(app.buttons["distribution.confirm"], in: app)
         XCTAssertTrue(app.navigationBars["Editar sesión"].waitForExistence(timeout: 10))
         let periods = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'"))

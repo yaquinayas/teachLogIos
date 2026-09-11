@@ -255,11 +255,13 @@ es excepcional o requiere atención, además del estado de sincronización.
 
 Edición histórica inicial:
 
-EDITOR | +–> Inicio/fin y pausas fijos | +–> Periodo de actividad | v
-BOTTOM SHEET “Distribuir periodo” | +–> Reducir última actividad | +–> Agregar
-actividad con el tiempo restante | +–> Eliminar última y devolver el tiempo a
-la anterior | +–> Cancelar | +–> Confirmar distribución | v EDITOR | v Guardar
-cambios
+EDITOR | +–> Inicio/fin y pausas fijos | +–> Card de actividad |
++–> “Distribuir este periodo” | v DISTRIBUIR | +–> Inicio fijo |
++–> Fin editable hasta el límite original | +–> Tiempo restante >= 1 min |
++–> Agregar card “Actividad sin clasificar” | +–> Seleccionar actividad |
++–> Repetir mientras pueda conservarse al menos 1 min por actividad |
++–> Eliminar última card y devolver el tiempo a la anterior |
++–> Confirmar distribución | v EDITOR | v Guardar cambios
 
 14. Corrección de sesiones
 

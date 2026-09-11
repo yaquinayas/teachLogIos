@@ -44,6 +44,30 @@ struct PeriodDistributionDraftTests {
         #expect(try draft.confirmedPeriods() == [draft.original])
     }
 
+    @Test func appendingCreatesUnclassifiedCardUntilActivityIsSelected() throws {
+        var draft = try PeriodDistributionDraft(period: source())
+        try draft.reduceLast(endingAt: date(300))
+        try draft.appendUnclassified()
+        #expect(draft.periods.count == 2)
+        #expect(draft.periods[1].activity == nil)
+        #expect(draft.periods[1].startedAt == date(300))
+        #expect(draft.periods[1].endedAt == date(600))
+        #expect(throws: DraftValidationError.unclassifiedPeriod) { try draft.confirmedPeriods() }
+        draft.assignLastActivity(second)
+        #expect(try draft.confirmedPeriods().count == 2)
+    }
+
+    @Test func lastEndCanBeExpandedAgainUpToOriginalEnd() throws {
+        var draft = try PeriodDistributionDraft(period: source())
+        try draft.reduceLast(endingAt: date(300))
+        try draft.reduceLast(endingAt: date(480))
+        #expect(draft.periods[0].endedAt == date(480))
+        #expect(draft.remainingDuration == 120)
+        try draft.reduceLast(endingAt: date(600))
+        #expect(draft.periods[0].endedAt == date(600))
+        #expect(draft.remainingDuration == 0)
+    }
+
     @Test func unclassifiedSourceMustBeAssignedBeforeConfirmation() throws {
         var draft = try PeriodDistributionDraft(period: source(classified: false))
         #expect(throws: DraftValidationError.unclassifiedPeriod) { try draft.confirmedPeriods() }

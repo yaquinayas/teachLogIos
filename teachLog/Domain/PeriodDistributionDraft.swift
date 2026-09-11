@@ -33,17 +33,25 @@ public struct PeriodDistributionDraft: Sendable {
 
     public mutating func reduceLast(endingAt end: Date) throws {
         let last = periods[periods.count - 1]
-        guard end.timeIntervalSince1970.isFinite, end > last.startedAt, end <= last.endedAt else {
+        guard end.timeIntervalSince1970.isFinite, end > last.startedAt, end <= original.endedAt else {
             throw DraftValidationError.invalidPeriodRange
         }
         guard end.timeIntervalSince(last.startedAt) >= 60,
-              last.endedAt.timeIntervalSince(end) >= 60 else {
+              end == original.endedAt || original.endedAt.timeIntervalSince(end) >= 60 else {
             throw PeriodDistributionError.minimumSplitDuration
         }
         periods[periods.count - 1].endedAt = end
     }
 
     public mutating func append(activity: ActivityReference) throws {
+        try append(activity: Optional(activity))
+    }
+
+    public mutating func appendUnclassified() throws {
+        try append(activity: nil)
+    }
+
+    private mutating func append(activity: ActivityReference?) throws {
         let start = periods[periods.count - 1].endedAt
         guard start < original.endedAt else { throw PeriodDistributionError.noRemainingTime }
         guard original.endedAt.timeIntervalSince(start) >= 60 else {
