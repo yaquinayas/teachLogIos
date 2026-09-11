@@ -78,4 +78,35 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.buttons["editor.close"], in: app)
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
     }
+    @MainActor func testAddedActivityKeepsDistributionAfterSelection() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-live", "--ui-test-editor"]
+        app.launchEnvironment["TEACHLOG_UI_TEST_ID"] = UUID().uuidString
+        app.launch()
+        openEditor(app)
+        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
+        let duration = app.textFields["distribution.duration"]
+        XCTAssertTrue(duration.waitForExistence(timeout: 10))
+        duration.press(forDuration: 1)
+        let selectAll = app.menuItems["Select All"].exists ? app.menuItems["Select All"] : app.menuItems["Seleccionar todo"]
+        XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
+        selectAll.tap()
+        duration.typeText("15")
+        XCTAssertEqual(duration.value as? String, "15")
+        app.navigationBars["Distribuir"].tap()
+        tap(app.buttons["distribution.add"], in: app)
+        XCTAssertTrue(app.buttons["distribution.remove"].exists)
+        tap(app.buttons["distribution.select"], in: app)
+        tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, in: app)
+        XCTAssertTrue(app.navigationBars["Distribuir"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Preparar clase"].exists)
+        XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].exists)
+        let confirm = app.buttons["distribution.confirm"]
+        for _ in 0..<8 where !confirm.exists { app.swipeUp() }
+        XCTAssertTrue(confirm.exists)
+        XCTAssertTrue(confirm.isEnabled)
+        tap(app.buttons["distribution.bottomCancel"], in: app)
+        XCTAssertTrue(app.navigationBars["Editar sesión"].waitForExistence(timeout: 10))
+    }
 }

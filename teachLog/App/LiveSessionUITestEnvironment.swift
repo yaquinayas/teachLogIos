@@ -8,15 +8,21 @@ struct LiveSessionUITestEnvironment {
     let credentials: LiveUITestCredentials
     let transport: LiveUITestTransport
 
-    static func seedRecoveryIfNeeded(repository: SwiftDataTrackingRepository, teacherID: UUID) async throws {
+    static func seedSessionIfNeeded(repository: SwiftDataTrackingRepository, teacherID: UUID) async throws {
         guard ProcessInfo.processInfo.arguments.contains("--ui-test-live"),
-              ProcessInfo.processInfo.arguments.contains("--ui-test-recovery"),
+              ProcessInfo.processInfo.arguments.contains("--ui-test-recovery") ||
+                ProcessInfo.processInfo.arguments.contains("--ui-test-editor"),
               UUID(uuidString: ProcessInfo.processInfo.environment["TEACHLOG_UI_TEST_ID"] ?? "") != nil,
               try await repository.recentSessions(teacherID: teacherID, limit: 1).isEmpty else { return }
-        _ = try await repository.start(teacherID: teacherID,
+        let startedAt = Date().addingTimeInterval(-1800)
+        let session = try await repository.start(teacherID: teacherID,
             contextID: UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!,
             activity: .init(id: UUID(uuidString: "11111111-1111-4111-8111-111111111111")!, name: "Preparar clase"),
-            at: Date().addingTimeInterval(-18000))
+            at: ProcessInfo.processInfo.arguments.contains("--ui-test-editor") ? startedAt : Date().addingTimeInterval(-18000))
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-editor") {
+            _ = try await repository.apply(.sessionCompleted, sessionID: session.id,
+                                           teacherID: teacherID, at: startedAt.addingTimeInterval(1800))
+        }
     }
     static func current() throws -> Self? {
         guard ProcessInfo.processInfo.arguments.contains("--ui-test-live"),

@@ -2,10 +2,18 @@ import SwiftUI
 
 struct ActivityPickerView: View {
     @Bindable var model: ActivityPickerModel
+    let onClose: (() -> Void)?
     let onSelect: (ActivityDefinition) async -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var submitting = false
     @State private var selectionError: String?
+
+    init(model: ActivityPickerModel, onClose: (() -> Void)? = nil,
+         onSelect: @escaping (ActivityDefinition) async -> String?) {
+        self.model = model
+        self.onClose = onClose
+        self.onSelect = onSelect
+    }
 
     var body: some View {
         NavigationStack {
@@ -52,7 +60,7 @@ struct ActivityPickerView: View {
             .disabled(submitting)
             .navigationTitle("Seleccionar actividad")
             .searchable(text: $model.search, prompt: "Buscar actividad")
-            .toolbar { Button("Cancelar") { dismiss() }.disabled(submitting) }
+            .toolbar { Button("Cancelar") { close() }.disabled(submitting) }
             .task(id: "\(model.contextID?.uuidString ?? "")/\(model.search)") {
                 if !model.search.isEmpty {
                     do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
@@ -69,7 +77,7 @@ struct ActivityPickerView: View {
             Task {
                 selectionError = await onSelect(activity)
                 submitting = false
-                if selectionError == nil { dismiss() }
+                if selectionError == nil { close() }
             }
         } label: {
             VStack(alignment: .leading, spacing: 4) {
@@ -79,5 +87,8 @@ struct ActivityPickerView: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
         .accessibilityIdentifier("activity.\(activity.id.uuidString)")
+    }
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 }

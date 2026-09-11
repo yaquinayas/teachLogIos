@@ -55,7 +55,7 @@ struct teachLogApp: App {
                     ActivitySuggestionsViewModel(contextID: contextID, categories: categories, repository: suggestions)
                 }
                 #if DEBUG
-                try await LiveSessionUITestEnvironment.seedRecoveryIfNeeded(repository: tracking, teacherID: teacherID)
+                try await LiveSessionUITestEnvironment.seedSessionIfNeeded(repository: tracking, teacherID: teacherID)
                 #endif
                 let live = DefaultLiveSessionService(teacherID: teacherID, authentication: authentication, tracking: tracking, cache: cache, remote: remote, sync: sync)
                 let recoveryEditorService = DefaultSessionTimeEditorService(teacherID: teacherID, authentication: authentication,

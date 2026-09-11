@@ -88,6 +88,9 @@ struct PeriodDistributionView: View {
                     Button("Confirmar distribución") { confirm() }
                         .disabled(saving || !durationInputValid || (try? draft.confirmedPeriods()) == nil)
                         .accessibilityIdentifier("distribution.confirm")
+                    Button("Cancelar") { dismiss() }
+                        .disabled(saving)
+                        .accessibilityIdentifier("distribution.bottomCancel")
                     if (try? draft.confirmedPeriods()) == nil {
                         Text("Asigna una actividad a todas las cards y distribuye todo el tiempo antes de confirmar.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -102,7 +105,7 @@ struct PeriodDistributionView: View {
                 }
             }
             .sheet(item: $picker) { picker in
-                ActivityPickerView(model: picker) { activity in
+                ActivityPickerView(model: picker, onClose: { self.picker = nil }) { activity in
                     draft.assignLastActivity(.init(id: activity.id, name: activity.name))
                     error = nil
                     return nil
