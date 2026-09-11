@@ -9,7 +9,7 @@ import Observation
     private(set) var timeZoneID = TimeZone.current.identifier
     private(set) var isBuilding = false
     private(set) var hasPendingCard = true
-    var minutes = ""
+    private(set) var durationMinutes: Double?
     private(set) var selectedActivity: ActivityReference?
     private(set) var draft: RetrospectiveDraft?
     private(set) var busy = false
@@ -67,7 +67,7 @@ import Observation
             let date = try CivilTimeResolver.resolve(day: AcademicDate(components.day), time: components.time,
                                                     timeZoneID: timeZoneID)
             baseDraft = try RetrospectiveDraft(context: context, timeZoneID: timeZoneID, startedAt: date)
-            draft = nil; selectedActivity = nil; minutes = ""; hasPendingCard = true
+            draft = nil; selectedActivity = nil; durationMinutes = nil; hasPendingCard = true
             error = nil; isBuilding = true
         } catch { handle(error) }
     }
@@ -80,8 +80,8 @@ import Observation
         guard enabled, !busy, activity.teachingContextId == contextID else { return "La actividad no pertenece al contexto seleccionado." }
         selectedActivity = .init(id: activity.id, name: activity.name); await updateCurrentIfComplete(); return error
     }
-    func updateMinutes(_ value: String) {
-        minutes = value
+    func updateDuration(_ value: Double?) {
+        durationMinutes = value
         minutesSaveTask?.cancel()
         minutesSaveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
@@ -93,7 +93,7 @@ import Observation
         minutesSaveTask?.cancel()
         await updateCurrentIfComplete()
         guard canAddAnother else { return }
-        hasPendingCard = true; selectedActivity = nil; minutes = ""; error = nil
+        hasPendingCard = true; selectedActivity = nil; durationMinutes = nil; error = nil
     }
     func removeLast() async {
         minutesSaveTask?.cancel()
@@ -103,7 +103,7 @@ import Observation
         candidate.removeLast()
         do {
             if candidate.periods.isEmpty {
-                try await service.discard(candidate); draft = nil; hasPendingCard = true; selectedActivity = nil; minutes = ""
+                try await service.discard(candidate); draft = nil; hasPendingCard = true; selectedActivity = nil; durationMinutes = nil
             } else {
                 try await service.save(candidate); draft = candidate; restoreCurrentFromLastPeriod()
             }
@@ -124,13 +124,13 @@ import Observation
             busy = true; defer { busy = false }
             do { try await service.discard(draft) } catch { handle(error); return }
         }
-        self.draft = nil; baseDraft = nil; selectedActivity = nil; minutes = ""
+        self.draft = nil; baseDraft = nil; selectedActivity = nil; durationMinutes = nil
         hasPendingCard = true; isBuilding = false; timeZoneID = TimeZone.current.identifier
         selectedStart = Date().addingTimeInterval(-3600); error = nil
     }
 
     private var parsedDuration: TimeInterval? {
-        guard let value = Double(minutes.replacingOccurrences(of: ",", with: ".")), value.isFinite, value > 0 else { return nil }
+        guard let value = durationMinutes, value.isFinite, value > 0 else { return nil }
         return value * 60
     }
     private func updateCurrentIfComplete() async {
@@ -146,10 +146,7 @@ import Observation
     private func restoreCurrentFromLastPeriod() {
         guard let draft, let period = draft.periods.last, let activity = period.activity else { return }
         selectedActivity = activity
-        minutes = Self.formattedMinutes(period.endedAt.timeIntervalSince(period.startedAt))
-    }
-    private static func formattedMinutes(_ seconds: TimeInterval) -> String {
-        (seconds / 60).formatted(.number.precision(.fractionLength(0...2)))
+        durationMinutes = period.endedAt.timeIntervalSince(period.startedAt) / 60
     }
     private func civilComponents(from date: Date) -> (day: String, time: String) {
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX")

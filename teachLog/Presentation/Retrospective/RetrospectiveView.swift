@@ -119,10 +119,10 @@ private struct RetrospectiveActivityBuilder: View {
                 .buttonStyle(.bordered).accessibilityIdentifier("retro.select")
             LabeledContent("Duración") {
                 HStack(spacing: 6) {
-                    TextField("Minutos", text: Binding(
-                        get: { model.minutes },
-                        set: { value in model.updateMinutes(value) }
-                    ))
+                    TextField("Minutos", value: Binding(
+                        get: { model.durationMinutes },
+                        set: { value in model.updateDuration(value) }
+                    ), format: .number.precision(.fractionLength(0...2)))
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityIdentifier("retro.minutes")
                     Text("min").foregroundStyle(.secondary)
                 }
