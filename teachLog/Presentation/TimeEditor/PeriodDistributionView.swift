@@ -10,6 +10,7 @@ struct PeriodDistributionView: View {
     @State private var saving = false
     @State private var durationMinutes: String
     @State private var durationInputValid = true
+    @State private var focusedPeriodID: UUID?
     @Environment(\.dismiss) private var dismiss
 
     init(selection: PeriodDistributionSelection, activityNames: [UUID: String], makePicker: @escaping () -> ActivityPickerModel?,
@@ -75,6 +76,7 @@ struct PeriodDistributionView: View {
                             }
                         }
                         .padding(.vertical, 6)
+                        .id(period.id)
                     }
                 }
                 if durationInputValid && draft.remainingDuration >= 60 {
@@ -97,6 +99,7 @@ struct PeriodDistributionView: View {
                     }
                 }
             }
+            .scrollPosition(id: $focusedPeriodID, anchor: .top)
             .disabled(saving)
             .navigationTitle("Distribuir")
             .toolbar {
@@ -108,6 +111,11 @@ struct PeriodDistributionView: View {
                 if let picker {
                     ActivityPickerView(model: picker, onClose: { self.picker = nil }) { activity in
                         draft.assignLastActivity(.init(id: activity.id, name: activity.name))
+                        let lastID = draft.periods.last?.id
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(700))
+                            focusedPeriodID = lastID
+                        }
                         error = nil
                         return nil
                     }
@@ -144,12 +152,14 @@ struct PeriodDistributionView: View {
         }
     }
     private func openPicker() {
+        focusedPeriodID = nil
         picker = makePicker()
         if picker == nil { error = "No está disponible el contexto docente de esta sesión." }
     }
     private func appendUnclassified() {
         do {
             try draft.appendUnclassified()
+            focusedPeriodID = draft.periods.last?.id
             durationMinutes = Self.formattedMinutes(for: draft.periods.last)
             durationInputValid = true
             error = nil

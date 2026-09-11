@@ -103,6 +103,23 @@ final class TimeEditorUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Distribuir"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Preparar clase"].exists)
         XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].exists)
+
+        let secondDuration = app.textFields["distribution.duration"]
+        XCTAssertTrue(secondDuration.waitForExistence(timeout: 5))
+        secondDuration.press(forDuration: 1)
+        let selectSecondDuration = app.menuItems["Select All"].exists
+            ? app.menuItems["Select All"] : app.menuItems["Seleccionar todo"]
+        XCTAssertTrue(selectSecondDuration.waitForExistence(timeout: 5))
+        selectSecondDuration.tap()
+        secondDuration.typeText("10")
+        app.navigationBars["Distribuir"].tap()
+        tap(app.buttons["distribution.add"], in: app)
+        XCTAssertTrue(app.staticTexts["Actividad sin clasificar"].exists)
+        XCTAssertFalse(app.buttons["distribution.add"].exists)
+        tap(app.buttons["distribution.select"], in: app)
+        tap(app.buttons["activity.11111111-1111-4111-8111-111111111111"].firstMatch, in: app)
+        XCTAssertTrue(app.navigationBars["Distribuir"].waitForExistence(timeout: 10))
+
         let confirm = app.buttons["distribution.confirm"]
         for _ in 0..<8 where !confirm.exists { app.swipeUp() }
         XCTAssertTrue(confirm.exists)
