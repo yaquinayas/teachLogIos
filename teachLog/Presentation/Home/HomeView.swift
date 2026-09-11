@@ -46,7 +46,6 @@ struct HomeView: View {
                             .disabled(session.segments.isEmpty).frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("home.resume")
                         Button("Cambiar actividad y continuar") { open(.resume) }.frame(minHeight: 44, alignment: .leading)
                     } else {
-                        Button("Cambiar actividad") { open(.change) }.frame(minHeight: 44, alignment: .leading)
                         Button("Pausar") { Task { await model.pause() } }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("home.pause")
                     }
                     Button("Finalizar") { confirmCompletion = true }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("home.complete")

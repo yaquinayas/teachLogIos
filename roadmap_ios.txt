@@ -1988,3 +1988,14 @@ AJUSTE UI — CONFIRMACIONES Y CONTRASTE OSCURO — 2026-09-10
    pasaron; este último verificó el mensaje exacto al volver a Home. La variante
    UI con Dynamic Type extremo quedó invalidada por bloqueos del simulador al
    sintetizar gestos en Historial, después de completar la acción modificada.
+
+DECISIÓN UX — CAMBIO DE ACTIVIDAD EN SESIÓN EN VIVO — 2026-09-11
+Estado: RESUELTA por el usuario.
+- Una sesión activa no muestra ni permite la acción “Cambiar actividad”.
+- Para cambiar de actividad, el usuario primero pausa la sesión y selecciona
+  “Cambiar actividad y continuar”.
+- Una sesión pausada conserva las opciones “Continuar misma actividad” y
+  “Cambiar actividad y continuar”, además de finalizar.
+- Validación: el ciclo UI completo inició, pausó, reanudó con la misma actividad,
+  confirmó la ausencia de cambio durante estado activo, cambió actividad desde
+  pausa dos veces, finalizó offline y verificó sincronización desde Historial.

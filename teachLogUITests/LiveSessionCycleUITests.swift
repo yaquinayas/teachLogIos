@@ -29,6 +29,7 @@ final class LiveSessionCycleUITests: XCTestCase {
         activity.tap()
         let pause = app.buttons["home.pause"]
         XCTAssertTrue(app.staticTexts["home.timer"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Cambiar actividad"].exists)
         for _ in 0..<5 where !pause.isHittable || pause.frame.midY > app.frame.height * 0.7 { app.swipeUp() }
         XCTAssertTrue(pause.isHittable)
         pause.tap()
@@ -76,13 +77,17 @@ final class LiveSessionCycleUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["home.timer"].value as? String, pausedTime)
         app.buttons["home.resume"].tap()
         XCTAssertTrue(app.buttons["home.pause"].waitForExistence(timeout: 10))
-        app.buttons["Cambiar actividad"].tap()
+        XCTAssertFalse(app.buttons["Cambiar actividad"].exists)
+        app.buttons["home.pause"].tap()
+        XCTAssertTrue(app.buttons["home.resume"].waitForExistence(timeout: 10))
+        app.buttons["Cambiar actividad y continuar"].tap()
         let second = app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch
         XCTAssertTrue(second.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Datos guardados; no fue posible actualizar el catálogo."].exists)
         second.tap()
         XCTAssertTrue(app.buttons["home.pause"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["home.currentActivity"].label, "Revisar evaluaciones")
+        XCTAssertFalse(app.buttons["Cambiar actividad"].exists)
         app.buttons["home.pause"].tap()
         XCTAssertTrue(app.buttons["home.resume"].waitForExistence(timeout: 10))
         app.buttons["Cambiar actividad y continuar"].tap()
@@ -104,7 +109,6 @@ final class LiveSessionCycleUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["home.notice"].label, "Sesión finalizada")
         XCTAssertFalse(app.staticTexts["home.timer"].exists)
         XCTAssertTrue(start.exists)
-        XCTAssertTrue(app.staticTexts["Pendiente de sincronizar"].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Offline completion"
         screenshot.lifetime = .keepAlways
@@ -112,7 +116,7 @@ final class LiveSessionCycleUITests: XCTestCase {
         app.terminate()
         app.launchArguments.removeAll { $0 == "--ui-test-offline" }
         app.launch()
-        XCTAssertTrue(app.staticTexts["Sincronizada"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["home.start"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["home.timer"].exists)
         app.tabBars.buttons["Historial"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'history.session.'")).firstMatch

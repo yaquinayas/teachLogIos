@@ -78,7 +78,7 @@ Sesión activa
 
 Inicio: 08:15
 
-Preparación de clases [ Cambiar ]
+Preparación de clases
 
 [ Pausar ]
 
@@ -118,10 +118,9 @@ No se enviará al backend un contador cada segundo.
 
 7. Estados principales de una sesión
 
-SIN SESIÓN | | iniciar v STARTED | +– cambiar actividad –> STARTED /
-nuevo segmento | +– pausar –> PAUSED | +– finalizar –> RESUMEN | +–
-guardar –> COMPLETED | +– ajustar –> EDITOR TEMPORAL | +– guardar –>
-COMPLETED
+SIN SESIÓN | | iniciar v STARTED | +– pausar –> PAUSED | +– finalizar
+–> RESUMEN | +– guardar –> COMPLETED | +– ajustar –> EDITOR TEMPORAL
+| +– guardar –> COMPLETED
 
 Desde PAUSED:
 
@@ -136,8 +135,8 @@ Será un componente reutilizable.
 Contendrá: - Búsqueda. - Actividades recientes. - Todas las
 actividades. - Selección de actividad. - Opción “Sugerir una actividad”.
 
-Podrá abrirse desde: - Inicio de sesión. - Sesión activa. - Sesión
-pausada. - Editor temporal.
+Podrá abrirse desde: - Inicio de sesión. - Sesión pausada al elegir
+“Cambiar actividad y continuar”. - Editor temporal.
 
 Sugerencia de actividad
 
