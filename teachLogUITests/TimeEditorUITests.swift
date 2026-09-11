@@ -144,4 +144,29 @@ final class TimeEditorUITests: XCTestCase {
     @MainActor func testDistributesOneHundredMinutesIntoFourActivities() {
         runDistribution(totalMinutes: 100, chunks: [25, 25, 25, 25])
     }
+
+    @MainActor func testTrashRemovesLastCardWithoutOpeningActivityPicker() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-live", "--ui-test-editor"]
+        app.launchEnvironment["TEACHLOG_UI_TEST_ID"] = UUID().uuidString
+        app.launchEnvironment["TEACHLOG_UI_TEST_SESSION_MINUTES"] = "60"
+        app.launch()
+        openEditor(app)
+        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
+        replaceDuration(with: 30, in: app)
+        tap(app.buttons["distribution.add"], in: app)
+        tap(app.buttons["distribution.select"], in: app)
+        tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, in: app)
+        XCTAssertTrue(app.navigationBars["Seleccionar actividad"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["distribution.card.1"].waitForExistence(timeout: 5))
+
+        tap(app.buttons["distribution.remove"], in: app)
+
+        XCTAssertTrue(app.staticTexts["distribution.card.1"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["distribution.card.0"].exists)
+        XCTAssertFalse(app.navigationBars["Seleccionar actividad"].exists)
+        XCTAssertEqual(app.textFields["distribution.duration"].value as? String, "60")
+        XCTAssertFalse(app.buttons["distribution.add"].exists)
+    }
 }

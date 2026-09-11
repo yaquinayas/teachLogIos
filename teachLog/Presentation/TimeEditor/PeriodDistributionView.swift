@@ -79,6 +79,7 @@ struct PeriodDistributionView: View {
                     Button(role: .destructive) { removeLast() } label: {
                         Label("Eliminar actividad", systemImage: "trash").labelStyle(.iconOnly)
                     }
+                    .buttonStyle(.borderless)
                     .accessibilityIdentifier("distribution.remove")
                 }
             }
@@ -107,7 +108,8 @@ struct PeriodDistributionView: View {
             Button(period.activity == nil ? "Seleccionar actividad" : "Cambiar actividad") {
                 openPicker(draft: visibleDraft)
             }
-                .accessibilityIdentifier("distribution.select")
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("distribution.select")
         } else {
             Text("Ajusta el fin para liberar tiempo y agregar otra actividad.")
                 .font(.footnote).foregroundStyle(.secondary)
