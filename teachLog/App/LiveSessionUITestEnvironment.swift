@@ -14,14 +14,16 @@ struct LiveSessionUITestEnvironment {
                 ProcessInfo.processInfo.arguments.contains("--ui-test-editor"),
               UUID(uuidString: ProcessInfo.processInfo.environment["TEACHLOG_UI_TEST_ID"] ?? "") != nil,
               try await repository.recentSessions(teacherID: teacherID, limit: 1).isEmpty else { return }
-        let startedAt = Date().addingTimeInterval(-1800)
+        let requestedMinutes = Double(ProcessInfo.processInfo.environment["TEACHLOG_UI_TEST_SESSION_MINUTES"] ?? "30") ?? 30
+        let duration = max(1, requestedMinutes) * 60
+        let startedAt = Date().addingTimeInterval(-duration)
         let session = try await repository.start(teacherID: teacherID,
             contextID: UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!,
             activity: .init(id: UUID(uuidString: "11111111-1111-4111-8111-111111111111")!, name: "Preparar clase"),
             at: ProcessInfo.processInfo.arguments.contains("--ui-test-editor") ? startedAt : Date().addingTimeInterval(-18000))
         if ProcessInfo.processInfo.arguments.contains("--ui-test-editor") {
             _ = try await repository.apply(.sessionCompleted, sessionID: session.id,
-                                           teacherID: teacherID, at: startedAt.addingTimeInterval(1800))
+                                           teacherID: teacherID, at: startedAt.addingTimeInterval(duration))
         }
     }
     static func current() throws -> Self? {

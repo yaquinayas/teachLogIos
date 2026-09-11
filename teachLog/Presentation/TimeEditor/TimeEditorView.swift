@@ -73,8 +73,13 @@ struct TimeEditorView: View {
                 }
             }
             .task { await model.load() }
-            .sheet(item: $model.distribution) { selection in
-                PeriodDistributionView(selection: selection, activityNames: model.activityNames, makePicker: model.makePicker, onConfirm: model.confirm)
+            .sheet(isPresented: distributionIsPresented) {
+                if let selection = model.distribution {
+                    PeriodDistributionView(selection: selection, activityNames: model.activityNames,
+                                           makePicker: model.makePicker,
+                                           onDraftChange: model.updateDistribution,
+                                           onConfirm: model.confirm)
+                }
             }
             .alert("¿Descartar el borrador?", isPresented: $confirmDiscard) {
                 Button("Cancelar", role: .cancel) {}
@@ -91,5 +96,11 @@ struct TimeEditorView: View {
         if seconds < 60 { return "Menos de 1 min" }
         let minutes = Int(seconds / 60)
         return "\(minutes) min"
+    }
+    private var distributionIsPresented: Binding<Bool> {
+        Binding(
+            get: { model.distribution != nil },
+            set: { if !$0 { model.distribution = nil } }
+        )
     }
 }

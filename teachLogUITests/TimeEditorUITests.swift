@@ -78,53 +78,70 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.buttons["editor.close"], in: app)
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
     }
-    @MainActor func testAddedActivityKeepsDistributionAfterSelection() throws {
+    @MainActor private func replaceDuration(with minutes: Int, in app: XCUIApplication) {
+        let duration = app.textFields["distribution.duration"]
+        XCTAssertTrue(duration.waitForExistence(timeout: 10))
+        duration.press(forDuration: 1)
+        let selectAll = app.menuItems["Select All"].exists
+            ? app.menuItems["Select All"] : app.menuItems["Seleccionar todo"]
+        XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
+        selectAll.tap()
+        duration.typeText(String(minutes))
+        XCTAssertEqual(duration.value as? String, String(minutes))
+        app.navigationBars["Distribuir"].tap()
+    }
+
+    @MainActor private func runDistribution(totalMinutes: Int, chunks: [Int]) {
+        XCTAssertEqual(chunks.reduce(0, +), totalMinutes)
+        XCTAssertGreaterThan(chunks.count, 1)
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-live", "--ui-test-editor"]
         app.launchEnvironment["TEACHLOG_UI_TEST_ID"] = UUID().uuidString
+        app.launchEnvironment["TEACHLOG_UI_TEST_SESSION_MINUTES"] = String(totalMinutes)
         app.launch()
         openEditor(app)
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
-        let duration = app.textFields["distribution.duration"]
-        XCTAssertTrue(duration.waitForExistence(timeout: 10))
-        duration.press(forDuration: 1)
-        let selectAll = app.menuItems["Select All"].exists ? app.menuItems["Select All"] : app.menuItems["Seleccionar todo"]
-        XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
-        selectAll.tap()
-        duration.typeText("10")
-        XCTAssertEqual(duration.value as? String, "10")
-        app.navigationBars["Distribuir"].tap()
-        tap(app.buttons["distribution.add"], in: app)
-        XCTAssertTrue(app.buttons["distribution.remove"].exists)
-        tap(app.buttons["distribution.select"], in: app)
-        XCTAssertTrue(app.navigationBars["Seleccionar actividad"].waitForExistence(timeout: 10))
-        tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, in: app)
-        XCTAssertTrue(app.navigationBars["Distribuir"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Preparar clase"].exists)
-        XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].exists)
 
-        let secondDuration = app.textFields["distribution.duration"]
-        XCTAssertTrue(secondDuration.waitForExistence(timeout: 5))
-        secondDuration.press(forDuration: 1)
-        let selectSecondDuration = app.menuItems["Select All"].exists
-            ? app.menuItems["Select All"] : app.menuItems["Seleccionar todo"]
-        XCTAssertTrue(selectSecondDuration.waitForExistence(timeout: 5))
-        selectSecondDuration.tap()
-        secondDuration.typeText("10")
-        app.navigationBars["Distribuir"].tap()
-        tap(app.buttons["distribution.add"], in: app)
-        XCTAssertTrue(app.staticTexts["Actividad sin clasificar"].exists)
+        for index in chunks.indices.dropLast() {
+            replaceDuration(with: chunks[index], in: app)
+            tap(app.buttons["distribution.add"], in: app)
+            XCTAssertTrue(app.staticTexts["distribution.card.\(index + 1)"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.descendants(matching: .any)["distribution.locked.\(index)"].exists)
+            XCTAssertTrue(app.buttons["distribution.remove"].exists)
+            tap(app.buttons["distribution.select"], in: app)
+            XCTAssertTrue(app.navigationBars["Seleccionar actividad"].waitForExistence(timeout: 10))
+            let activityID = index.isMultiple(of: 2)
+                ? "activity.22222222-2222-4222-8222-222222222222"
+                : "activity.11111111-1111-4111-8111-111111111111"
+            tap(app.buttons[activityID].firstMatch, in: app)
+            XCTAssertTrue(app.navigationBars["Seleccionar actividad"].waitForNonExistence(timeout: 10))
+            XCTAssertTrue(app.navigationBars["Distribuir"].waitForExistence(timeout: 10))
+            let persistedCard = app.staticTexts["distribution.card.\(index + 1)"]
+            for _ in 0..<4 where !persistedCard.exists { app.swipeUp() }
+            XCTAssertTrue(persistedCard.waitForExistence(timeout: 5), app.debugDescription)
+        }
+
         XCTAssertFalse(app.buttons["distribution.add"].exists)
-        tap(app.buttons["distribution.select"], in: app)
-        tap(app.buttons["activity.11111111-1111-4111-8111-111111111111"].firstMatch, in: app)
-        XCTAssertTrue(app.navigationBars["Distribuir"].waitForExistence(timeout: 10))
-
         let confirm = app.buttons["distribution.confirm"]
         for _ in 0..<8 where !confirm.exists { app.swipeUp() }
         XCTAssertTrue(confirm.exists)
-        XCTAssertTrue(confirm.isEnabled)
+        XCTAssertTrue(confirm.isEnabled, app.debugDescription)
         tap(confirm, in: app)
         XCTAssertTrue(app.navigationBars["Editar sesión"].waitForExistence(timeout: 10))
+        tap(app.buttons["editor.save"], in: app)
+        XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testDistributesSixtyMinutesIntoTwoActivities() {
+        runDistribution(totalMinutes: 60, chunks: [30, 30])
+    }
+
+    @MainActor func testDistributesSixtyMinutesIntoThreeActivities() {
+        runDistribution(totalMinutes: 60, chunks: [20, 20, 20])
+    }
+
+    @MainActor func testDistributesOneHundredMinutesIntoFourActivities() {
+        runDistribution(totalMinutes: 100, chunks: [25, 25, 25, 25])
     }
 }

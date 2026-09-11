@@ -1,13 +1,27 @@
 import Foundation
 import Observation
 
+@MainActor final class PeriodDistributionPicker: Identifiable {
+    let id = UUID()
+    let model: ActivityPickerModel
+    let draft: PeriodDistributionDraft
+
+    init(model: ActivityPickerModel, draft: PeriodDistributionDraft) {
+        self.model = model
+        self.draft = draft
+    }
+}
+
 @MainActor @Observable final class PeriodDistributionSelection: Identifiable {
     let id = UUID()
     var draft: PeriodDistributionDraft
+    var picker: PeriodDistributionPicker?
 
     init(draft: PeriodDistributionDraft) {
         self.draft = draft
+        picker = nil
     }
+
 }
 
 @MainActor @Observable final class TimeEditorViewModel: Identifiable {
@@ -55,6 +69,9 @@ import Observation
     func makePicker() -> ActivityPickerModel? {
         guard enabled, let contextID = draft?.original.teachingContextId else { return nil }
         return pickerFactory(contextID)
+    }
+    func updateDistribution(_ draft: PeriodDistributionDraft) {
+        distribution?.draft = draft
     }
     func confirm(_ distribution: PeriodDistributionDraft) async -> String? {
         guard enabled, !isBusy, var candidate = draft else { return "El editor no está disponible." }
