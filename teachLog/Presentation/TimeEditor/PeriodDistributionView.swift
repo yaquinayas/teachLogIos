@@ -104,11 +104,13 @@ struct PeriodDistributionView: View {
                     Button("Cancelar") { dismiss() }.disabled(saving).accessibilityIdentifier("distribution.cancel")
                 }
             }
-            .sheet(item: $picker) { picker in
-                ActivityPickerView(model: picker, onClose: { self.picker = nil }) { activity in
-                    draft.assignLastActivity(.init(id: activity.id, name: activity.name))
-                    error = nil
-                    return nil
+            .navigationDestination(isPresented: pickerIsPresented) {
+                if let picker {
+                    ActivityPickerView(model: picker, onClose: { self.picker = nil }) { activity in
+                        draft.assignLastActivity(.init(id: activity.id, name: activity.name))
+                        error = nil
+                        return nil
+                    }
                 }
             }
         }
@@ -117,6 +119,9 @@ struct PeriodDistributionView: View {
     private var draft: PeriodDistributionDraft {
         get { selection.draft }
         nonmutating set { selection.draft = newValue }
+    }
+    private var pickerIsPresented: Binding<Bool> {
+        Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })
     }
     private func updateDuration(_ value: String) {
         let normalized = value.replacingOccurrences(of: ",", with: ".")
