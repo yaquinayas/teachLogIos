@@ -28,6 +28,24 @@ struct PeriodDistributionDraftTests {
         #expect(draft.original == original)
     }
 
+    @Test func confirmsThirtyMinutesAsThreeTenMinuteActivities() throws {
+        let original = DraftActivityPeriod(
+            id: UUID(), activity: first, startedAt: date(0), endedAt: date(1_800)
+        )
+        var draft = try PeriodDistributionDraft(period: original)
+        try draft.reduceLast(endingAt: date(600))
+        try draft.appendUnclassified()
+        draft.assignLastActivity(second)
+        try draft.reduceLast(endingAt: date(1_200))
+        try draft.appendUnclassified()
+        draft.assignLastActivity(first)
+
+        let periods = try draft.confirmedPeriods()
+        #expect(periods.count == 3)
+        #expect(periods.map { $0.endedAt.timeIntervalSince($0.startedAt) } == [600, 600, 600])
+        #expect(draft.remainingDuration == 0)
+    }
+
     @Test func removingLastRestoresAllRemainingTimeAndUnlocksPredecessor() throws {
         var draft = try PeriodDistributionDraft(period: source())
         try draft.reduceLast(endingAt: date(180))

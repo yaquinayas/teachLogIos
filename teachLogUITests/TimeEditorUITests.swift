@@ -92,8 +92,8 @@ final class TimeEditorUITests: XCTestCase {
         let selectAll = app.menuItems["Select All"].exists ? app.menuItems["Select All"] : app.menuItems["Seleccionar todo"]
         XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
         selectAll.tap()
-        duration.typeText("15")
-        XCTAssertEqual(duration.value as? String, "15")
+        duration.typeText("10")
+        XCTAssertEqual(duration.value as? String, "10")
         app.navigationBars["Distribuir"].tap()
         tap(app.buttons["distribution.add"], in: app)
         XCTAssertTrue(app.buttons["distribution.remove"].exists)
@@ -124,7 +124,7 @@ final class TimeEditorUITests: XCTestCase {
         for _ in 0..<8 where !confirm.exists { app.swipeUp() }
         XCTAssertTrue(confirm.exists)
         XCTAssertTrue(confirm.isEnabled)
-        tap(app.buttons["distribution.bottomCancel"], in: app)
+        tap(confirm, in: app)
         XCTAssertTrue(app.navigationBars["Editar sesión"].waitForExistence(timeout: 10))
     }
 }
