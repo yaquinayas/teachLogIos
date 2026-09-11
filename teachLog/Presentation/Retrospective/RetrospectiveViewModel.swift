@@ -21,6 +21,7 @@ import Observation
     private let service: any RetrospectiveRecording
     private let factory: (UUID) -> ActivityPickerModel
     private var enabled = true
+    @ObservationIgnored private var minutesSaveTask: Task<Void, Never>?
 
     init(contexts: [TeachingContext], service: any RetrospectiveRecording, factory: @escaping (UUID) -> ActivityPickerModel) {
         self.contexts = contexts; self.service = service; self.factory = factory; contextID = contexts.first?.id
@@ -37,7 +38,10 @@ import Observation
     var canSave: Bool { !busy && !hasPendingCard && draft?.periods.isEmpty == false }
     var canRemoveLast: Bool { currentCardIndex > 1 }
 
-    func deactivate() { enabled = false; draft = nil; baseDraft = nil; picker = nil; error = nil }
+    func deactivate() {
+        minutesSaveTask?.cancel()
+        enabled = false; draft = nil; baseDraft = nil; picker = nil; error = nil
+    }
 
     func load() async {
         guard enabled else { return }
@@ -76,13 +80,23 @@ import Observation
         guard enabled, !busy, activity.teachingContextId == contextID else { return "La actividad no pertenece al contexto seleccionado." }
         selectedActivity = .init(id: activity.id, name: activity.name); await updateCurrentIfComplete(); return error
     }
-    func updateMinutes(_ value: String) { minutes = value; Task { await updateCurrentIfComplete() } }
+    func updateMinutes(_ value: String) {
+        minutes = value
+        minutesSaveTask?.cancel()
+        minutesSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            await self?.updateCurrentIfComplete()
+        }
+    }
     func addAnother() async {
+        minutesSaveTask?.cancel()
         await updateCurrentIfComplete()
         guard canAddAnother else { return }
         hasPendingCard = true; selectedActivity = nil; minutes = ""; error = nil
     }
     func removeLast() async {
+        minutesSaveTask?.cancel()
         guard enabled, !busy, canRemoveLast else { return }
         if hasPendingCard { hasPendingCard = false; restoreCurrentFromLastPeriod(); return }
         guard var candidate = draft else { return }
@@ -97,12 +111,14 @@ import Observation
         } catch { handle(error) }
     }
     func save() async {
+        minutesSaveTask?.cancel()
         await updateCurrentIfComplete()
         guard enabled, !busy, !didSave, let draft, canSave else { return }
         busy = true; defer { busy = false }
         do { try await service.prepare(draft); if enabled { didSave = true } } catch { handle(error) }
     }
     func discard() async {
+        minutesSaveTask?.cancel()
         guard enabled, !busy else { return }
         if let draft {
             busy = true; defer { busy = false }
