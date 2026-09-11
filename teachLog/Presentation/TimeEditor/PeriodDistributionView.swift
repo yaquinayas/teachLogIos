@@ -8,12 +8,15 @@ struct PeriodDistributionView: View {
     @State private var error: String?
     @State private var picker: ActivityPickerModel?
     @State private var saving = false
+    @State private var durationMinutes: String
+    @State private var durationInputValid = true
     @Environment(\.dismiss) private var dismiss
 
     init(selection: PeriodDistributionSelection, activityNames: [UUID: String], makePicker: @escaping () -> ActivityPickerModel?,
          onConfirm: @escaping (PeriodDistributionDraft) async -> String?) {
         self.activityNames = activityNames; self.makePicker = makePicker; self.onConfirm = onConfirm
         _draft = State(initialValue: selection.draft)
+        _durationMinutes = State(initialValue: Self.formattedMinutes(for: selection.draft.periods.last))
     }
     var body: some View {
         NavigationStack {
@@ -37,14 +40,24 @@ struct PeriodDistributionView: View {
                             LabeledContent("Inicio", value: period.startedAt.formatted(date: .omitted, time: .shortened))
                             if isLast {
                                 if draft.original.endedAt.timeIntervalSince(period.startedAt) >= 60 {
-                                    DatePicker("Fin", selection: lastEndBinding,
-                                               in: period.startedAt.addingTimeInterval(60) ... draft.original.endedAt,
-                                               displayedComponents: .hourAndMinute)
-                                        .accessibilityIdentifier("distribution.end")
+                                    LabeledContent("Duración") {
+                                        HStack(spacing: 6) {
+                                            TextField("Minutos", text: $durationMinutes)
+                                                .keyboardType(.decimalPad)
+                                                .multilineTextAlignment(.trailing)
+                                                .frame(minWidth: 70)
+                                                .accessibilityLabel("Duración en minutos")
+                                                .accessibilityIdentifier("distribution.duration")
+                                                .onChange(of: durationMinutes) { _, value in
+                                                    updateDuration(value)
+                                                }
+                                            Text("min").foregroundStyle(.secondary)
+                                        }
+                                    }
                                 } else {
-                                    LabeledContent("Fin", value: period.endedAt.formatted(date: .omitted, time: .shortened))
+                                    LabeledContent("Duración", value: duration(period))
                                 }
-                                LabeledContent("Duración", value: duration(period))
+                                LabeledContent("Fin", value: period.endedAt.formatted(date: .omitted, time: .shortened))
                                 if period.activity == nil || draft.periods.count > 1 {
                                     Button(period.activity == nil ? "Seleccionar actividad" : "Cambiar actividad") {
                                         openPicker()
@@ -65,7 +78,7 @@ struct PeriodDistributionView: View {
                         .padding(.vertical, 6)
                     }
                 }
-                if draft.remainingDuration >= 60 {
+                if durationInputValid && draft.remainingDuration >= 60 {
                     Section {
                         Text("Tiempo restante: \(draft.remainingDuration / 60, format: .number.precision(.fractionLength(0...2))) min")
                         Button("Agregar actividad") { appendUnclassified() }
@@ -74,7 +87,7 @@ struct PeriodDistributionView: View {
                 }
                 Section {
                     Button("Confirmar distribución") { confirm() }
-                        .disabled(saving || (try? draft.confirmedPeriods()) == nil)
+                        .disabled(saving || !durationInputValid || (try? draft.confirmedPeriods()) == nil)
                         .accessibilityIdentifier("distribution.confirm")
                     if (try? draft.confirmedPeriods()) == nil {
                         Text("Asigna una actividad a todas las cards y distribuye todo el tiempo antes de confirmar.")
@@ -99,26 +112,46 @@ struct PeriodDistributionView: View {
         }
         .interactiveDismissDisabled(saving)
     }
-    private var lastEndBinding: Binding<Date> {
-        Binding(
-            get: { draft.periods.last?.endedAt ?? draft.original.endedAt },
-            set: { end in
-                do { try draft.reduceLast(endingAt: end); error = nil }
-                catch PeriodDistributionError.minimumSplitDuration {
-                    error = "Cada actividad y el tiempo restante deben tener al menos 1 minuto."
-                } catch { self.error = "El fin debe estar dentro del periodo original." }
-            })
+    private func updateDuration(_ value: String) {
+        let normalized = value.replacingOccurrences(of: ",", with: ".")
+        guard let minutes = Double(normalized), minutes.isFinite, minutes >= 1,
+              let period = draft.periods.last else {
+            durationInputValid = false
+            error = "Ingresa una duración válida de al menos 1 minuto."
+            return
+        }
+        do {
+            try draft.reduceLast(endingAt: period.startedAt.addingTimeInterval(minutes * 60))
+            durationInputValid = true
+            error = nil
+        } catch PeriodDistributionError.minimumSplitDuration {
+            durationInputValid = false
+            error = "Cada actividad y el tiempo restante deben tener al menos 1 minuto."
+        } catch {
+            durationInputValid = false
+            self.error = "La duración no puede superar el tiempo total disponible."
+        }
     }
     private func openPicker() {
         picker = makePicker()
         if picker == nil { error = "No está disponible el contexto docente de esta sesión." }
     }
     private func appendUnclassified() {
-        do { try draft.appendUnclassified(); error = nil }
+        do {
+            try draft.appendUnclassified()
+            durationMinutes = Self.formattedMinutes(for: draft.periods.last)
+            durationInputValid = true
+            error = nil
+        }
         catch { self.error = sessionEditMessage(error) }
     }
     private func removeLast() {
-        do { try draft.removeLast(); error = nil }
+        do {
+            try draft.removeLast()
+            durationMinutes = Self.formattedMinutes(for: draft.periods.last)
+            durationInputValid = true
+            error = nil
+        }
         catch { self.error = sessionEditMessage(error) }
     }
     private func confirm() {
@@ -137,5 +170,10 @@ struct PeriodDistributionView: View {
         if seconds < 60 { return "Menos de 1 min" }
         let minutes = Int(seconds / 60)
         return "\(minutes) min"
+    }
+    private static func formattedMinutes(for period: DraftActivityPeriod?) -> String {
+        guard let period else { return "" }
+        return (period.endedAt.timeIntervalSince(period.startedAt) / 60)
+            .formatted(.number.precision(.fractionLength(0...2)))
     }
 }

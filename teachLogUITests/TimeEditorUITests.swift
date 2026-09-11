@@ -36,7 +36,9 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
         XCTAssertFalse(app.buttons["distribution.select"].exists)
         XCTAssertTrue(app.staticTexts["Ajusta el fin para liberar tiempo y agregar otra actividad."].exists)
-        XCTAssertTrue(app.datePickers["distribution.end"].exists || app.staticTexts["Fin"].exists)
+        XCTAssertFalse(app.datePickers["distribution.end"].exists)
+        XCTAssertTrue(app.textFields["distribution.duration"].exists || app.staticTexts["Duración"].exists)
+        XCTAssertTrue(app.staticTexts["Fin"].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Distribution accessibility text"
         screenshot.lifetime = .keepAlways
@@ -64,7 +66,9 @@ final class TimeEditorUITests: XCTestCase {
         XCTAssertFalse(app.buttons["editor.range"].exists)
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
         XCTAssertFalse(app.buttons["distribution.select"].exists)
-        XCTAssertTrue(app.datePickers["distribution.end"].exists || app.staticTexts["Fin"].exists)
+        XCTAssertFalse(app.datePickers["distribution.end"].exists)
+        XCTAssertTrue(app.textFields["distribution.duration"].exists || app.staticTexts["Duración"].exists)
+        XCTAssertTrue(app.staticTexts["Fin"].exists)
         XCTAssertTrue(app.staticTexts["Ajusta el fin para liberar tiempo y agregar otra actividad."].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Classified original activity locked"

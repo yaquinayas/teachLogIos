@@ -2037,3 +2037,13 @@ Estado: IMPLEMENTADO.
   cards nuevas, evitando bloquear la corrección de sesiones pendientes.
 - Validación: 9 pruebas unitarias de PeriodDistributionDraft y los escenarios UI
   normal y Dynamic Type Accessibility XXXL finalizaron correctamente.
+
+AJUSTE UX — DURACIÓN EDITABLE AL DISTRIBUIR — 2026-09-11
+Estado: IMPLEMENTADO.
+- El selector de hora para “Fin” se sustituye por un campo editable de duración
+  en minutos. El fin se muestra como información y cambia automáticamente desde
+  el inicio fijo de la actividad.
+- Se conservan el mínimo de 1 minuto por actividad, el mínimo de 1 minuto para
+  un remanente y el límite total del periodo original.
+- Validación: compilación correcta, 9 pruebas unitarias del borrador y 2
+  escenarios UI del editor correctos en iPhone 17 Simulator.
