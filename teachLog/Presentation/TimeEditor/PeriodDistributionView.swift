@@ -1,10 +1,10 @@
 import SwiftUI
 
 struct PeriodDistributionView: View {
+    let selection: PeriodDistributionSelection
     let activityNames: [UUID: String]
     let makePicker: () -> ActivityPickerModel?
     let onConfirm: (PeriodDistributionDraft) async -> String?
-    @State private var draft: PeriodDistributionDraft
     @State private var error: String?
     @State private var picker: ActivityPickerModel?
     @State private var saving = false
@@ -14,8 +14,7 @@ struct PeriodDistributionView: View {
 
     init(selection: PeriodDistributionSelection, activityNames: [UUID: String], makePicker: @escaping () -> ActivityPickerModel?,
          onConfirm: @escaping (PeriodDistributionDraft) async -> String?) {
-        self.activityNames = activityNames; self.makePicker = makePicker; self.onConfirm = onConfirm
-        _draft = State(initialValue: selection.draft)
+        self.selection = selection; self.activityNames = activityNames; self.makePicker = makePicker; self.onConfirm = onConfirm
         _durationMinutes = State(initialValue: Self.formattedMinutes(for: selection.draft.periods.last))
     }
     var body: some View {
@@ -111,6 +110,10 @@ struct PeriodDistributionView: View {
             }
         }
         .interactiveDismissDisabled(saving)
+    }
+    private var draft: PeriodDistributionDraft {
+        get { selection.draft }
+        nonmutating set { selection.draft = newValue }
     }
     private func updateDuration(_ value: String) {
         let normalized = value.replacingOccurrences(of: ",", with: ".")

@@ -2047,3 +2047,12 @@ Estado: IMPLEMENTADO.
   un remanente y el límite total del periodo original.
 - Validación: compilación correcta, 9 pruebas unitarias del borrador y 2
   escenarios UI del editor correctos en iPhone 17 Simulator.
+
+CORRECCIÓN — CONSERVACIÓN DE LA SEGUNDA ACTIVIDAD — 2026-09-11
+Estado: IMPLEMENTADA.
+- El borrador de distribución pertenece ahora a una única selección observable;
+  la vista y el selector de actividades modifican la misma instancia.
+- Al cerrar el selector después de clasificar una card agregada se conservan la
+  distribución ingresada, las cards existentes y la actividad seleccionada.
+- Validación: 13 pruebas unitarias de distribución/ViewModel y 2 escenarios UI
+  del editor correctos usando un DerivedData limpio en iPhone 17 Simulator.

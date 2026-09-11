@@ -74,6 +74,19 @@ private actor EditorStub: SessionTimeEditing {
         await model.save()
         #expect(model.didSave)
     }
+    @Test func distributionSelectionPreservesAddedActivityAcrossReferences() throws {
+        let source = try draft().periods[0]
+        let original = DraftActivityPeriod(id: source.id, activity: source.activity, startedAt: source.startedAt,
+                                           endedAt: source.startedAt.addingTimeInterval(600))
+        let selection = PeriodDistributionSelection(draft: try PeriodDistributionDraft(period: original))
+        let sameSelection = selection
+        try selection.draft.reduceLast(endingAt: original.startedAt.addingTimeInterval(300))
+        try selection.draft.appendUnclassified()
+        let activity = ActivityReference(id: UUID(), name: "Evaluación")
+        selection.draft.assignLastActivity(activity)
+        #expect(sameSelection.draft.periods.count == 2)
+        #expect(sameSelection.draft.periods.last?.activity == activity)
+    }
     @Test func deactivationClearsDraftAndPreventsActions() async throws {
         let draft = try draft(), service = EditorStub(draft: draft)
         let model = TimeEditorViewModel(sessionID: draft.original.id, service: service, makePicker: { _ in fatalError("Unused picker") })

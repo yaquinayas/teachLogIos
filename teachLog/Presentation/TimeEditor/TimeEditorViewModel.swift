@@ -1,9 +1,13 @@
 import Foundation
 import Observation
 
-struct PeriodDistributionSelection: Identifiable {
+@MainActor @Observable final class PeriodDistributionSelection: Identifiable {
     let id = UUID()
-    let draft: PeriodDistributionDraft
+    var draft: PeriodDistributionDraft
+
+    init(draft: PeriodDistributionDraft) {
+        self.draft = draft
+    }
 }
 
 @MainActor @Observable final class TimeEditorViewModel: Identifiable {
