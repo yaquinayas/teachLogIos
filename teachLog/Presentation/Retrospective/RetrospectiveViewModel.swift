@@ -7,22 +7,38 @@ import Observation
     var contextID: UUID?
     var selectedStart = Date().addingTimeInterval(-3600)
     private(set) var timeZoneID = TimeZone.current.identifier
-    var occurrence = -1
-    var minutes = "30"
+    private(set) var isBuilding = false
+    private(set) var hasPendingCard = true
+    var minutes = ""
+    private(set) var selectedActivity: ActivityReference?
     private(set) var draft: RetrospectiveDraft?
     private(set) var busy = false
     private(set) var didSave = false
     private(set) var error: String?
     var picker: ActivityPickerModel?
     var onAuthenticationLost: (() -> Void)?
-    private var editingLast = false
+    private var baseDraft: RetrospectiveDraft?
     private let service: any RetrospectiveRecording
     private let factory: (UUID) -> ActivityPickerModel
     private var enabled = true
+
     init(contexts: [TeachingContext], service: any RetrospectiveRecording, factory: @escaping (UUID) -> ActivityPickerModel) {
         self.contexts = contexts; self.service = service; self.factory = factory; contextID = contexts.first?.id
     }
-    func deactivate() { enabled = false; draft = nil; picker = nil; error = nil }
+
+    var currentCardIndex: Int { (draft?.periods.count ?? 0) + (hasPendingCard ? 1 : 0) }
+    var currentStartedAt: Date? { hasPendingCard ? (draft?.endedAt ?? baseDraft?.startedAt) : draft?.periods.last?.startedAt }
+    var currentEndedAt: Date? {
+        guard let start = currentStartedAt, let duration = parsedDuration else { return nil }
+        return start.addingTimeInterval(duration)
+    }
+    var canContinue: Bool { enabled && !busy && contextID != nil && selectedStart <= Date() }
+    var canAddAnother: Bool { !hasPendingCard && selectedActivity != nil && parsedDuration != nil }
+    var canSave: Bool { !busy && !hasPendingCard && draft?.periods.isEmpty == false }
+    var canRemoveLast: Bool { currentCardIndex > 1 }
+
+    func deactivate() { enabled = false; draft = nil; baseDraft = nil; picker = nil; error = nil }
+
     func load() async {
         guard enabled else { return }
         busy = true; defer { busy = false }
@@ -31,76 +47,98 @@ import Observation
             guard enabled else { return }
             draft = value
             if let value {
-                contextID = value.context.id; timeZoneID = value.timeZoneID
-                selectedStart = value.startedAt
+                baseDraft = try RetrospectiveDraft(id: value.id, context: value.context,
+                                                   timeZoneID: value.timeZoneID, startedAt: value.startedAt)
+                contextID = value.context.id; timeZoneID = value.timeZoneID; selectedStart = value.startedAt
+                restoreCurrentFromLastPeriod(); hasPendingCard = value.periods.isEmpty; isBuilding = true
             }
         } catch { handle(error) }
     }
-    func selectActivity(editLast: Bool) {
+
+    func continueToActivities() {
+        guard canContinue, let context = contexts.first(where: { $0.id == contextID }) else { return }
+        do {
+            timeZoneID = TimeZone.current.identifier
+            let components = civilComponents(from: selectedStart)
+            let date = try CivilTimeResolver.resolve(day: AcademicDate(components.day), time: components.time,
+                                                    timeZoneID: timeZoneID)
+            baseDraft = try RetrospectiveDraft(context: context, timeZoneID: timeZoneID, startedAt: date)
+            draft = nil; selectedActivity = nil; minutes = ""; hasPendingCard = true
+            error = nil; isBuilding = true
+        } catch { handle(error) }
+    }
+
+    func selectActivity() {
         guard enabled, !busy, let contextID else { return }
-        editingLast = editLast; picker = factory(contextID)
+        picker = factory(contextID)
     }
     func select(_ activity: ActivityDefinition) async -> String? {
-        guard enabled, !busy else { return "El registro no está disponible." }
-        busy = true; defer { busy = false }
-        do {
-            guard let duration = Double(minutes.replacingOccurrences(of: ",", with: ".")), duration.isFinite, duration > 0 else { throw RetrospectiveError.invalidDuration }
-            let context = try contexts.first(where: { $0.id == contextID }).unwrapContext()
-            guard activity.teachingContextId == context.id else { throw LiveSessionError.invalidSelection }
-            var candidate: RetrospectiveDraft
-            if let draft { candidate = draft }
-            else {
-                timeZoneID = TimeZone.current.identifier
-                let components = civilComponents(from: selectedStart)
-                let date = try CivilTimeResolver.resolve(day: AcademicDate(components.day), time: components.time, timeZoneID: timeZoneID,
-                                                        laterOccurrence: occurrence < 0 ? nil : occurrence == 1)
-                candidate = try RetrospectiveDraft(context: context, timeZoneID: timeZoneID, startedAt: date)
-            }
-            let reference = ActivityReference(id: activity.id, name: activity.name)
-            if editingLast { try candidate.editLast(activity: reference, duration: duration * 60) }
-            else { try candidate.append(activity: reference, duration: duration * 60) }
-            try await service.save(candidate)
-            guard enabled else { return "El registro no está disponible." }
-            draft = candidate; error = nil; return nil
-        } catch { handle(error); return message(error) }
+        guard enabled, !busy, activity.teachingContextId == contextID else { return "La actividad no pertenece al contexto seleccionado." }
+        selectedActivity = .init(id: activity.id, name: activity.name); await updateCurrentIfComplete(); return error
+    }
+    func updateMinutes(_ value: String) { minutes = value; Task { await updateCurrentIfComplete() } }
+    func addAnother() async {
+        await updateCurrentIfComplete()
+        guard canAddAnother else { return }
+        hasPendingCard = true; selectedActivity = nil; minutes = ""; error = nil
     }
     func removeLast() async {
-        guard enabled, !busy, var candidate = draft else { return }
-        busy = true; defer { busy = false }
+        guard enabled, !busy, canRemoveLast else { return }
+        if hasPendingCard { hasPendingCard = false; restoreCurrentFromLastPeriod(); return }
+        guard var candidate = draft else { return }
+        candidate.removeLast()
         do {
-            candidate.removeLast()
-            if candidate.periods.isEmpty { try await service.discard(candidate) }
-            else { try await service.save(candidate) }
-            if enabled { draft = candidate.periods.isEmpty ? nil : candidate; error = nil }
+            if candidate.periods.isEmpty {
+                try await service.discard(candidate); draft = nil; hasPendingCard = true; selectedActivity = nil; minutes = ""
+            } else {
+                try await service.save(candidate); draft = candidate; restoreCurrentFromLastPeriod()
+            }
+            error = nil
         } catch { handle(error) }
     }
     func save() async {
-        guard enabled, !busy, !didSave, let draft else { return }
+        await updateCurrentIfComplete()
+        guard enabled, !busy, !didSave, let draft, canSave else { return }
         busy = true; defer { busy = false }
-        do { try await service.prepare(draft); if enabled { didSave = true } }
-        catch { handle(error) }
+        do { try await service.prepare(draft); if enabled { didSave = true } } catch { handle(error) }
     }
     func discard() async {
-        guard enabled, !busy, let draft else { return }
-        busy = true; defer { busy = false }
-        do {
-            try await service.discard(draft)
-            if enabled {
-                self.draft = nil
-                timeZoneID = TimeZone.current.identifier
-                selectedStart = Date().addingTimeInterval(-3600)
-                error = nil
-            }
+        guard enabled, !busy else { return }
+        if let draft {
+            busy = true; defer { busy = false }
+            do { try await service.discard(draft) } catch { handle(error); return }
         }
-        catch { handle(error) }
+        self.draft = nil; baseDraft = nil; selectedActivity = nil; minutes = ""
+        hasPendingCard = true; isBuilding = false; timeZoneID = TimeZone.current.identifier
+        selectedStart = Date().addingTimeInterval(-3600); error = nil
+    }
+
+    private var parsedDuration: TimeInterval? {
+        guard let value = Double(minutes.replacingOccurrences(of: ",", with: ".")), value.isFinite, value > 0 else { return nil }
+        return value * 60
+    }
+    private func updateCurrentIfComplete() async {
+        guard enabled, let activity = selectedActivity, let duration = parsedDuration, let base = baseDraft else { return }
+        do {
+            var candidate = draft ?? base
+            if hasPendingCard { try candidate.append(activity: activity, duration: duration) }
+            else { try candidate.editLast(activity: activity, duration: duration) }
+            draft = candidate; hasPendingCard = false; error = nil
+            try await service.save(candidate)
+        } catch { handle(error) }
+    }
+    private func restoreCurrentFromLastPeriod() {
+        guard let draft, let period = draft.periods.last, let activity = period.activity else { return }
+        selectedActivity = activity
+        minutes = Self.formattedMinutes(period.endedAt.timeIntervalSince(period.startedAt))
+    }
+    private static func formattedMinutes(_ seconds: TimeInterval) -> String {
+        (seconds / 60).formatted(.number.precision(.fractionLength(0...2)))
     }
     private func civilComponents(from date: Date) -> (day: String, time: String) {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: timeZoneID)
-        formatter.dateFormat = "yyyy-MM-dd"
-        let day = formatter.string(from: date)
-        formatter.dateFormat = "HH:mm"
+        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: timeZoneID); formatter.dateFormat = "yyyy-MM-dd"
+        let day = formatter.string(from: date); formatter.dateFormat = "HH:mm"
         return (day, formatter.string(from: date))
     }
     private func handle(_ value: Error) {
@@ -112,17 +150,12 @@ import Observation
         switch value {
         case SessionConflictError.conflictingSessions(let sessions): return sessionConflictMessage(sessions, timeZoneID: timeZoneID)
         case TrackingError.batchTooLarge: return "El registro admite hasta 48 actividades. El borrador se conserva."
-        case CivilTimeError.ambiguousTime: return "Esa hora ocurre dos veces. Elige la primera o segunda ocurrencia."
-        case CivilTimeError.nonexistentTime: return "Esa hora no existe por el cambio de horario. Selecciona otra."
+        case CivilTimeError.ambiguousTime: return "Esa hora es ambigua por el cambio horario. Selecciona otra hora."
+        case CivilTimeError.nonexistentTime: return "Esa hora no existe por el cambio horario. Selecciona otra."
         case CivilTimeError.invalidTime: return "Revisa la fecha y la hora seleccionadas."
         case RetrospectiveError.invalidDuration: return "Introduce una duración positiva en minutos."
         case RetrospectiveError.outsideAcademicPeriod: return "El bloque debe estar dentro del periodo académico."
         default: return sessionEditMessage(value)
         }
-    }
-}
-private extension Optional where Wrapped == TeachingContext {
-    func unwrapContext() throws -> TeachingContext {
-        guard let self else { throw LiveSessionError.invalidSelection }; return self
     }
 }

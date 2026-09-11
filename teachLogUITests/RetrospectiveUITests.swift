@@ -41,13 +41,18 @@ final class RetrospectiveUITests: XCTestCase {
         XCTAssertTrue(app.datePickers["retro.start.date"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.datePickers["retro.start.time"].exists)
         XCTAssertFalse(app.pickers["Zona horaria"].exists)
-        tap(app.buttons["retro.add"], app: app)
+        XCTAssertFalse(app.pickers["Hora repetida"].exists)
+        tap(app.buttons["retro.continue"], app: app)
+        XCTAssertTrue(app.navigationBars["Distribuir actividad"].waitForExistence(timeout: 8))
+        tap(app.buttons["retro.select"], app: app)
         tap(app.buttons["activity.11111111-1111-4111-8111-111111111111"].firstMatch, app: app)
+        replace(app.textFields["retro.minutes"], with: "30", app: app)
         tap(app.staticTexts["Preparar clase"].firstMatch, app: app)
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "Retrospective draft"; screenshot.lifetime = .keepAlways; add(screenshot)
-        app.navigationBars["Actividad pasada"].buttons["Cerrar"].tap()
+        app.navigationBars["Distribuir actividad"].buttons["Cerrar"].tap()
         app.terminate(); app.launchArguments.append("--ui-test-offline"); app.launch()
         tap(open, app: app)
+        XCTAssertTrue(app.navigationBars["Distribuir actividad"].waitForExistence(timeout: 8))
         tap(app.staticTexts["Preparar clase"].firstMatch, app: app)
         tap(app.buttons["retro.save"], app: app)
         XCTAssertTrue(app.navigationBars["Inicio"].waitForExistence(timeout: 15))
@@ -62,5 +67,35 @@ final class RetrospectiveUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Finalizada"].exists)
         XCTAssertFalse(app.staticTexts["Clasificada"].exists)
         tap(app.staticTexts["Preparar clase"].firstMatch, app: app)
+    }
+
+    @MainActor func testBuildsSequentialCardsAndRemovesTheLastOne() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-live"]
+        app.launchEnvironment["TEACHLOG_UI_TEST_ID"] = UUID().uuidString
+        app.launch()
+        tap(app.buttons["home.retrospective"], app: app)
+        tap(app.buttons["retro.continue"], app: app)
+
+        tap(app.buttons["retro.select"], app: app)
+        tap(app.buttons["activity.11111111-1111-4111-8111-111111111111"].firstMatch, app: app)
+        replace(app.textFields["retro.minutes"], with: "20", app: app)
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: app.buttons["retro.add"])
+        waitForExpectations(timeout: 8)
+        tap(app.buttons["retro.add"], app: app)
+        XCTAssertTrue(app.descendants(matching: .any)["retro.locked.0"].waitForExistence(timeout: 5))
+
+        tap(app.buttons["retro.select"], app: app)
+        tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, app: app)
+        replace(app.textFields["retro.minutes"], with: "10", app: app)
+        XCTAssertTrue(app.staticTexts["retro.card.1"].exists)
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: app.buttons["retro.save"])
+        waitForExpectations(timeout: 8)
+
+        tap(app.buttons["retro.remove"], app: app)
+        XCTAssertTrue(app.staticTexts["retro.card.1"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["retro.locked.0"].exists)
+        XCTAssertEqual(app.textFields["retro.minutes"].value as? String, "20")
     }
 }
