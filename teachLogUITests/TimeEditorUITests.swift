@@ -98,6 +98,7 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.buttons["distribution.add"], in: app)
         XCTAssertTrue(app.buttons["distribution.remove"].exists)
         tap(app.buttons["distribution.select"], in: app)
+        XCTAssertTrue(app.navigationBars["Seleccionar actividad"].waitForExistence(timeout: 10))
         tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, in: app)
         XCTAssertTrue(app.navigationBars["Distribuir"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Preparar clase"].exists)
