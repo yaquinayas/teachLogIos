@@ -26,8 +26,13 @@ struct HistoryView: View {
                                 if let segment = session.segments.last {
                                     Text(model.activityNames[segment.id] ?? "Actividad sin nombre disponible")
                                 } else { Text("Sin clasificar") }
-                                Text(historyState(session.state)).font(.subheadline)
-                                Text(historyClassification(session.classification(at: Date()))).font(.caption)
+                                if session.state != .completed {
+                                    Text(historyState(session.state)).font(.subheadline)
+                                }
+                                let classification = session.classification(at: Date())
+                                if classification != .classified {
+                                    Text(historyClassification(classification)).font(.caption)
+                                }
                                 Text(historyDuration(session.activeDuration(at: Date())))
                                 if let state = model.syncStates[session.id] { Text(historySync(state)).font(.caption) }
                             }
@@ -55,8 +60,9 @@ private struct SessionHistoryDetailView: View {
         List {
             if let session = model.sessions.first(where: { $0.id == sessionID }) {
             Section("Sesión") {
-                Text(historyState(session.state))
-                Text(historyClassification(session.classification(at: Date())))
+                if session.state != .completed { Text(historyState(session.state)) }
+                let classification = session.classification(at: Date())
+                if classification != .classified { Text(historyClassification(classification)) }
                 LabeledContent("Inicio", value: session.startedAt.formatted())
                 if let end = session.endedAt { LabeledContent("Fin", value: end.formatted()) }
                 LabeledContent("Tiempo registrado", value: historyDuration(session.activeDuration(at: Date())))

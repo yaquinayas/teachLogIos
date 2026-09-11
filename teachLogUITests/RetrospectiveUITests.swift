@@ -59,7 +59,8 @@ final class RetrospectiveUITests: XCTestCase {
         app.tabBars.buttons["Historial"].tap()
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'history.session.'")).firstMatch, app: app)
         tap(app.staticTexts["Sincronizada"].firstMatch, app: app)
-        tap(app.staticTexts["Finalizada"].firstMatch, app: app)
+        XCTAssertFalse(app.staticTexts["Finalizada"].exists)
+        XCTAssertFalse(app.staticTexts["Clasificada"].exists)
         tap(app.staticTexts["Preparar clase"].firstMatch, app: app)
     }
 }

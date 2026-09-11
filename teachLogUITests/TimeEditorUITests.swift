@@ -102,6 +102,7 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.alerts.buttons["Descartar"].firstMatch, in: app)
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].exists)
-        XCTAssertTrue(app.staticTexts["Finalizada"].exists)
+        XCTAssertFalse(app.staticTexts["Finalizada"].exists)
+        XCTAssertFalse(app.staticTexts["Clasificada"].exists)
     }
 }

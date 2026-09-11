@@ -249,6 +249,10 @@ Desde Detalle:
 DETALLE SESIÓN | +–> Editar | v EDITOR TEMPORAL | v Validar | v Guardar
 | v DETALLE SESIÓN
 
+El listado y el detalle omiten los estados normales “Finalizada” y
+“Clasificada”. Solo muestran el estado funcional o de clasificación cuando
+es excepcional o requiere atención, además del estado de sincronización.
+
 Edición histórica inicial:
 
 EDITOR | +–> Inicio/fin y pausas fijos | +–> Periodo de actividad | v

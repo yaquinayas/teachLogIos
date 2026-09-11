@@ -1999,3 +1999,15 @@ Estado: RESUELTA por el usuario.
 - Validación: el ciclo UI completo inició, pausó, reanudó con la misma actividad,
   confirmó la ausencia de cambio durante estado activo, cambió actividad desde
   pausa dos veces, finalizó offline y verificó sincronización desde Historial.
+
+DECISIÓN UX — ESTADOS REDUNDANTES EN HISTORIAL — 2026-09-11
+Estado: RESUELTA por el usuario.
+- Las filas y el detalle no muestran “Finalizada” para sesiones completadas ni
+  “Clasificada” para sesiones completamente distribuidas.
+- Se mantienen estados excepcionales o accionables: activa, pausada, cancelada,
+  sin clasificar y parcialmente clasificada.
+- El estado de sincronización se mantiene porque es independiente del estado
+  funcional y puede requerir revisión.
+- Validación: el ciclo UI completo comprobó que “Finalizada” y “Clasificada” no
+  aparecen ni en la fila del Historial ni en el detalle de una sesión normal;
+  compilación y prueba finalizaron correctamente en iPhone 17 Simulator.

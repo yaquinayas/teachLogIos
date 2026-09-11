@@ -121,9 +121,12 @@ final class LiveSessionCycleUITests: XCTestCase {
         app.tabBars.buttons["Historial"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'history.session.'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Finalizada"].exists)
+        XCTAssertFalse(app.staticTexts["Clasificada"].exists)
         row.tap()
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Finalizada"].exists)
+        XCTAssertFalse(app.staticTexts["Finalizada"].exists)
+        XCTAssertFalse(app.staticTexts["Clasificada"].exists)
         XCTAssertFalse(app.staticTexts["Actividad sin nombre disponible"].exists)
         let detail = XCTAttachment(screenshot: app.screenshot())
         detail.name = "Local history detail"
