@@ -257,11 +257,16 @@ Edición histórica inicial:
 
 EDITOR | +–> Inicio/fin y pausas fijos | +–> Card de actividad |
 +–> “Distribuir este periodo” | v DISTRIBUIR | +–> Inicio fijo |
-+–> Fin editable hasta el límite original | +–> Tiempo restante >= 1 min |
++–> Actividad original clasificada fija | +–> Fin editable hasta el límite original |
++–> Tiempo restante >= 1 min |
 +–> Agregar card “Actividad sin clasificar” | +–> Seleccionar actividad |
 +–> Repetir mientras pueda conservarse al menos 1 min por actividad |
 +–> Eliminar última card y devolver el tiempo a la anterior |
 +–> Confirmar distribución | v EDITOR | v Guardar cambios
+
+Una actividad original ya clasificada no puede reasignarse desde DISTRIBUIR. El
+usuario disminuye su fin para liberar tiempo y agrega otra actividad. El selector
+se conserva en una actividad original sin clasificar y en las cards agregadas.
 
 14. Corrección de sesiones
 

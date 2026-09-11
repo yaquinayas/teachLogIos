@@ -2027,3 +2027,13 @@ Estado: IMPLEMENTADA.
   de borrador/plan/ViewModel y 2 escenarios UI del editor pasaron. Se revisaron
   capturas en tamaño normal y Dynamic Type Accessibility XXXL; el build Debug
   para generic/platform=iOS fue correcto.
+
+AJUSTE UX — ACTIVIDAD ORIGINAL FIJA AL DISTRIBUIR — 2026-09-11
+Estado: IMPLEMENTADO.
+- La primera card de una actividad ya clasificada conserva su actividad y no
+  muestra la acción “Cambiar actividad”. El usuario solo disminuye su fin para
+  liberar tiempo y habilitar “Agregar actividad”.
+- El selector se mantiene para una actividad original sin clasificar y para las
+  cards nuevas, evitando bloquear la corrección de sesiones pendientes.
+- Validación: 9 pruebas unitarias de PeriodDistributionDraft y los escenarios UI
+  normal y Dynamic Type Accessibility XXXL finalizaron correctamente.

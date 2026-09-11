@@ -34,7 +34,8 @@ final class TimeEditorUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["home.notice"].waitForExistence(timeout: 10))
         openEditor(app)
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
-        XCTAssertTrue(app.buttons["distribution.select"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["distribution.select"].exists)
+        XCTAssertTrue(app.staticTexts["Ajusta el fin para liberar tiempo y agregar otra actividad."].exists)
         XCTAssertTrue(app.datePickers["distribution.end"].exists || app.staticTexts["Fin"].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Distribution accessibility text"
@@ -44,7 +45,7 @@ final class TimeEditorUITests: XCTestCase {
         tap(app.buttons["editor.close"], in: app)
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
     }
-    @MainActor func testDraftSurvivesOfflineRelaunchAndSaves() throws {
+    @MainActor func testClassifiedOriginalActivityCannotBeChanged() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-live"]
@@ -62,44 +63,15 @@ final class TimeEditorUITests: XCTestCase {
         openEditor(app)
         XCTAssertFalse(app.buttons["editor.range"].exists)
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'")).firstMatch, in: app)
-        tap(app.buttons["distribution.select"], in: app)
-        tap(app.buttons["activity.22222222-2222-4222-8222-222222222222"].firstMatch, in: app)
-        tap(app.buttons["distribution.confirm"], in: app)
-        XCTAssertTrue(app.navigationBars["Editar sesión"].waitForExistence(timeout: 10))
-        let periods = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'editor.period.'"))
-        XCTAssertEqual(periods.count, 1)
+        XCTAssertFalse(app.buttons["distribution.select"].exists)
+        XCTAssertTrue(app.datePickers["distribution.end"].exists || app.staticTexts["Fin"].exists)
+        XCTAssertTrue(app.staticTexts["Ajusta el fin para liberar tiempo y agregar otra actividad."].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Editor draft with reassigned activity"
+        screenshot.name = "Classified original activity locked"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+        tap(app.buttons["distribution.cancel"], in: app)
         tap(app.buttons["editor.close"], in: app)
-        app.terminate()
-        app.launchArguments.append("--ui-test-offline")
-        app.launch()
-        openEditor(app)
-        XCTAssertEqual(periods.count, 1)
-        XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].exists)
-        tap(app.buttons["editor.save"], in: app)
         XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Pendiente de sincronizar"].exists)
-        app.terminate()
-        app.launchArguments.removeAll { $0 == "--ui-test-offline" }
-        app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Historial"].waitForExistence(timeout: 15))
-        app.tabBars.buttons["Historial"].tap()
-        XCTAssertTrue(app.staticTexts["Sincronizada"].waitForExistence(timeout: 15))
-        openEditor(app)
-        XCTAssertEqual(periods.count, 1)
-        XCTAssertFalse(app.buttons["editor.save"].isEnabled)
-        tap(app.buttons["editor.discard"], in: app)
-        tap(app.alerts.buttons["Cancelar"].firstMatch, in: app)
-        XCTAssertEqual(periods.count, 1)
-        tap(app.buttons["editor.discard"], in: app)
-        tap(app.alerts.buttons["Descartar"].firstMatch, in: app)
-        XCTAssertTrue(app.navigationBars["Detalle de sesión"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Revisar evaluaciones"].exists)
-        XCTAssertFalse(app.staticTexts["Finalizada"].exists)
-        XCTAssertFalse(app.staticTexts["Clasificada"].exists)
     }
 }

@@ -45,10 +45,16 @@ struct PeriodDistributionView: View {
                                     LabeledContent("Fin", value: period.endedAt.formatted(date: .omitted, time: .shortened))
                                 }
                                 LabeledContent("Duración", value: duration(period))
-                                Button(period.activity == nil ? "Seleccionar actividad" : "Cambiar actividad") {
-                                    openPicker()
+                                if period.activity == nil || draft.periods.count > 1 {
+                                    Button(period.activity == nil ? "Seleccionar actividad" : "Cambiar actividad") {
+                                        openPicker()
+                                    }
+                                    .accessibilityIdentifier("distribution.select")
+                                } else {
+                                    Text("Ajusta el fin para liberar tiempo y agregar otra actividad.")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .accessibilityIdentifier("distribution.select")
                             } else {
                                 LabeledContent("Fin", value: period.endedAt.formatted(date: .omitted, time: .shortened))
                                 LabeledContent("Duración", value: duration(period))
