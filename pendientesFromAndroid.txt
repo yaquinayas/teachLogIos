@@ -1,0 +1,17 @@
+Pendientes de implementación
+1. Completar sesiones pendientes desde Home
+Home muestra las sesiones sin clasificar únicamente como texto. No existe una acción para abrir el editor desde esa sección:
+- [HomeView.swift (line 81)](/Users/yefersonquinayas/Dev_iOS/teachLogIos/teachLog/teachLog/Presentation/Home/HomeView.swift:81)
+La navegación documentada establece que una sesión pendiente debe permitir “Completar”. El editor ya existe y está conectado desde Historial, por lo que falta enlazarlo desde Home.
+2. Detalle individual de actividad
+El contrato incluye:
+GET activity-definitions/{id}
+La ruta está declarada en TeachLogEndpoint, pero no existe un método en el repositorio ni una implementación que la consuma:
+- [APIConfiguration.swift (line 59)](/Users/yefersonquinayas/Dev_iOS/teachLogIos/teachLog/teachLog/Network/APIConfiguration.swift:59)
+- [ActivityCatalogRepository.swift (line 18)](/Users/yefersonquinayas/Dev_iOS/teachLogIos/teachLog/teachLog/Domain/ActivityCatalogRepository.swift:18)
+- [DefaultActivityCatalogRepository.swift (line 14)](/Users/yefersonquinayas/Dev_iOS/teachLogIos/teachLog/teachLog/Data/DefaultActivityCatalogRepository.swift:14)
+Actualmente el cliente depende del listado y de la caché. Falta implementar y probar la consulta individual requerida por iosProject/instructionsIos.txt.
+3. Recuperación explícita de lotes PREPARED heredados
+Los lotes heredados con ACK parcial previo o con más de 50 eventos se conservan correctamente, pero no existe un flujo para resolverlos explícitamente:
+- [roadmap_ios.txt (line 1765)](/Users/yefersonquinayas/Dev_iOS/teachLogIos/teachLog/roadmap_ios.txt:1765)
+Es un caso de migración/recuperación, no un bloqueo de los flujos normales.

@@ -42,3 +42,174 @@ provisional de iosProject/Sources/Health/HealthKitRecordMapper.swift.
 
 Hasta resolver estas definiciones, continuar los hitos de tracking S07–S10.
 No correlacionar salud con sesiones docentes ni solicitar escritura HealthKit.
+---
+
+Las respuestas propuestas, una por una, serían:
+1.
+last_modified_at obligatorio Se aprueba usar como last_modified_at la fecha de primera lectura de la muestra por TeachLog.
+•
+Se persistirá localmente asociada al UUID de HealthKit.
+•
+Será inmutable en reintentos y relecturas.
+•
+No se usará endDate, porque representa el final del intervalo.
+•
+Se enviará metadata indicando timestamp_semantics = FIRST_OBSERVED.
+•
+Si el backend puede modificarse, la solución correcta a largo plazo es permitir last_modified_at = null para HealthKit y agregar first_observed_at.
+HealthKit trata las muestras como objetos inmutables y solamente expone startDate y endDate, no una fecha equivalente a la modificación de Health Connect. HKSample — Apple
+2.
+Identidad y eliminación
+Se acepta el UUID de HealthKit como identidad externa, pero debe quedar separado por plataforma.
+Identificador recomendado:
+healthkit:<uuid>
+Reglas:
+•
+UPSERT y DELETE usarán exactamente el mismo identificador.
+•
+health_connect_record_id conservará temporalmente ese identificador por compatibilidad con el contrato.
+•
+Se agregará source_platform = HEALTH_KIT en metadata.
+•
+Cada operación DELETE conservará el UUID y el tipo de dato.
+•
+Una eliminación nunca se transformará en UPSERT.
+•
+Localmente se persistirá la relación UUID → tipo de dato, porque el objeto eliminado contiene información limitada.
+Si health_connect_record_id solamente admite UUID puros, el backend deberá incorporar source_platform a su clave única. No sería seguro compartir el espacio de identificadores entre Android e iOS. HKDeletedObject proporciona el UUID del objeto eliminado y se obtiene mediante consultas incrementales. HKDeletedObject — Apple
+3.
+Fuentes y duplicados
+Para la primera versión se incluirán:
+•
+Apple Watch.
+•
+iPhone.
+•
+Datos registrados directamente por aplicaciones propias de Apple.
+Inicialmente se excluirán aplicaciones de terceros. Los bundleIdentifier definitivos se obtendrán y documentarán durante las pruebas en el iPhone físico; no se codificarán identificadores supuestos.
+Política:
+•
+Allowlist configurable por bundleIdentifier.
+•
+Conservar source.bundleIdentifier, nombre de fuente y dispositivo.
+•
+No deduplicar muestras de fuentes distintas en iOS.
+•
+No sumar ni fusionar intervalos antes de enviarlos.
+•
+Si posteriormente se admiten aplicaciones de terceros, se agregarán explícitamente a la allowlist.
+Esto evita asumir que un packageName Android tiene un equivalente directo en iOS.
+4.
+Metadatos
+Se acuerda el siguiente mapeo:
+Contrato
+HealthKit
+data_origin
+sourceRevision.source.bundleIdentifier
+recording_method
+MANUAL únicamente si HealthKit indica que fue ingresado por el usuario; de lo contrario UNKNOWN
+device.manufacturer
+Valor proporcionado por HKDevice, si existe
+device.model
+Valor proporcionado por HKDevice, si existe
+device.type
+UNKNOWN cuando no pueda determinarse explícitamente
+client_record_id
+null
+client_record_version
+null
+start_zone_offset / end_zone_offset
+null, salvo que exista metadata explícita y válida
+last_modified_at
+Primera lectura persistida, según el punto 1
+Además:
+source_platform = HEALTH_KIT
+timestamp_semantics = FIRST_OBSERVED
+source_bundle_identifier = <bundle>
+source_product_type = <valor si existe>
+was_user_entered = <valor si existe>
+Para pasos se conservarán sin transformación:
+•
+UUID.
+•
+startDate.
+•
+endDate.
+•
+Cantidad original.
+•
+Fuente.
+•
+Dispositivo.
+No se agregarán franjas, no se distribuirá el conteo entre minutos y no se inventarán offsets o versiones.
+5.
+Lectura y confirmación incremental
+Se mantendrá un anchor independiente por:
+docente + tipo de dato + instalación/dispositivo
+Flujo acordado:
+1.
+Consultar desde el anchor confirmado.
+2.
+Guardar UPSERT, DELETE y el nuevo anchor pendiente en una transacción local.
+3.
+Enviar las operaciones desde la outbox.
+4.
+Reintentar conservando identificadores y contenido.
+5.
+Promover el anchor pendiente a confirmado solamente cuando todo el lote tenga ACK definitivo.
+6.
+No ejecutar la siguiente página desde ese anchor mientras el lote anterior siga pendiente.
+7.
+Ante caída o reinicio, reanudar desde la outbox persistida.
+8.
+En logout, conservar anchors y operaciones aislados por docente.
+9.
+En cambio de usuario, nunca reutilizar el anchor del usuario anterior.
+Se confirma una lectura inicial de 30 días.
+Retención:
+•
+Operaciones: hasta recibir ACK definitivo.
+•
+UUID, tipo, primera lectura y estado de sincronización: mientras la integración esté activa.
+•
+Anchors: mientras exista el estado local de esa cuenta.
+Después de una reinstalación se pierde el anchor local y se vuelve a leer la ventana de 30 días. Esto permite UPSERT idempotente por UUID, pero no garantiza recuperar eliminaciones antiguas, porque HealthKit puede descartar sus objetos de eliminación. Esta limitación debe aceptarse explícitamente o resolverse mediante reconciliación en backend. Apple indica que los objetos eliminados son temporales. HKDeletedObject — Apple
+Las consultas ancladas devuelven muestras y eliminaciones posteriores al anchor suministrado. HKAnchoredObjectQuery — Apple
+6.
+Validación de entrega
+Se acepta que HealthKit solamente estará terminado cuando existan:
+•
+Pruebas de contrato contra backend para UPSERT y DELETE.
+•
+Reintentos idempotentes.
+•
+Caída antes y después de persistir el anchor.
+•
+ACK parcial y rechazo de registros.
+•
+Cambio de usuario.
+•
+Funcionamiento offline.
+•
+Pruebas en iPhone físico.
+•
+Datos reales de iPhone y Apple Watch.
+•
+Altas y eliminaciones posteriores.
+•
+Ejecución con la aplicación cerrada o en segundo plano.
+•
+Validación de permisos revocados.
+La compilación Release y el simulador solamente validarán compilación e integración estructural. Apple especifica que las consultas con entrega en segundo plano no se prueban en el simulador. Executing Observer Queries — Apple
+La entrega diferida debe considerarse oportunista: HealthKit notifica cambios, pero el envío al backend dependerá de que iOS conceda tiempo de ejecución y exista conectividad.
+Hasta completar estas pruebas:
+•
+El mapper continuará deshabilitado para envíos reales.
+•
+No se solicitarán permisos de escritura.
+•
+No se escribirán datos en HealthKit.
+•
+No se correlacionarán muestras de salud con sesiones docentes.
+•
+Se continuará con S07–S10.

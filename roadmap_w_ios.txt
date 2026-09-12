@@ -1,0 +1,468 @@
+ROADMAP IOS — HEALTHKIT Y SINCRONIZACION DE WEARABLES
+=====================================================
+
+Estado: PLAN DE IMPLEMENTACION PENDIENTE.
+Fecha de elaboracion: 2026-09-12.
+Aplicacion: TeachLog iOS nativo.
+Fuente principal: backendWearables.txt.
+
+
+1. OBJETIVO
+===========
+
+Implementar en la app iPhone la lectura y sincronizacion de frecuencia cardiaca
+y pasos conservados en Apple Health:
+
+    Apple Watch / Amazfit GTR 2 + Zepp
+        -> Apple Health / HealthKit
+        -> TeachLog iPhone
+        -> POST /health-data/apple-health/batch
+        -> Wearable Data Service
+
+La app no se conecta directamente al Apple Watch, Amazfit ni Zepp. HealthKit es
+la fuente local. La procedencia real se conserva desde sourceRevision y device
+sin inferir el fabricante a partir del nombre de una aplicacion.
+
+
+2. ALCANCE DEL MVP
+==================
+
+Incluido:
+
+- lectura de HKQuantityTypeIdentifier.heartRate;
+- lectura de HKQuantityTypeIdentifier.stepCount;
+- carga historica inicial;
+- sincronizacion incremental con HKAnchoredObjectQuery;
+- operaciones UPSERT y DELETE persistidas antes del envio;
+- un anchor independiente por docente y tipo;
+- sincronizacion oportunista en foreground, al recuperar conexion y en segundo
+  plano cuando iOS lo permita;
+- configuracion contextual desde Perfil;
+- envio autenticado con el JWT actual;
+- pruebas reales de Apple Watch y Amazfit GTR 2 mediante Zepp/Apple Health.
+
+Excluido:
+
+- escritura en Apple Health;
+- comunicacion directa con relojes o APIs de fabricantes;
+- HRV, sueno, SpO2, energia, workouts u otros tipos;
+- agregacion o deduplicacion entre fuentes;
+- correlacion de salud con sesiones o actividades docentes;
+- dashboards de salud;
+- GET /health-data y su filtro source hasta que exista el endpoint;
+- inferencia de permiso de lectura denegado a partir de resultados vacios.
+
+
+3. ESTADO VERIFICADO DEL REPOSITORIO IOS
+========================================
+
+Ya existe:
+
+- iOS 17 como deployment target;
+- WEARABLE_BASE_URL cargado por ambiente;
+- HTTPClient con autenticacion y refresh coordinado;
+- SwiftData compartido;
+- sincronizacion de tracking en foreground, conectividad y BGTaskScheduler;
+- Perfil como ubicacion funcional para configurar salud.
+
+No existe todavia:
+
+- capability/entitlements de HealthKit en el target;
+- NSHealthShareUsageDescription;
+- capa Domain/Data/Health para salud;
+- modelos SwiftData de outbox y anchors de salud;
+- DTO del endpoint Apple Health;
+- endpoint health-data/apple-health/batch en TeachLogEndpoint;
+- UI contextual de permisos y sincronizacion en Perfil;
+- pruebas de salud.
+
+El archivo iosProject/Sources/Health/HealthKitRecordMapper.swift es provisional y
+NO se integrara: usa health_connect_record_id y fabrica last_modified_at con
+endDate. Ambos comportamientos contradicen el contrato Apple Health aprobado.
+
+
+4. DECISIONES CONTRACTUALES CERRADAS POR BACKEND
+=================================================
+
+- Endpoint: POST /health-data/apple-health/batch.
+- teacher_id se deriva exclusivamente del claim sub del JWT.
+- source no se envia; backend asigna APPLE_HEALTH.
+- Identidad: apple_health_sample_id <- HKObject.uuid.
+- Un mismo UUID y contenido canonico produce IGNORED.
+- Un mismo UUID con contenido diferente produce VERSION_CONFLICT.
+- Un UUID eliminado queda bloqueado por tombstone; repetir DELETE es idempotente.
+- HealthKit no aporta lastModifiedTime: no enviar last_modified_at inventado.
+- HEART_RATE y STEPS conservan valores decimales sin redondeo.
+- Cada HKQuantitySample produce un registro fuente independiente.
+- DELETE conserva data_type porque HKDeletedObject solo entrega el UUID.
+- Los estados exitosos del MVP son ACCEPTED, IGNORED y DELETED.
+- El batch admite entre 1 y 1000 operaciones y un body maximo de 10 MiB.
+- additional_metadata admite como maximo 64 KiB.
+- El batch es fail-all y se procesa en una transaccion.
+
+
+5. CONTRATO DE SALIDA IOS
+=========================
+
+5.1 UPSERT comun
+
+Campos obligatorios:
+
+    operation                "UPSERT"
+    data_type                "HEART_RATE" | "STEPS"
+    apple_health_sample_id   sample.uuid.uuidString
+    start_at                 sample.startDate en RFC 3339 UTC
+    end_at                   sample.endDate en RFC 3339 UTC
+    data_origin              sourceRevision.source.bundleIdentifier
+    value                    numero decimal sin redondear
+    unit                     "count/min" | "count"
+
+Campos opcionales aprobados:
+
+    sync_identifier
+    sync_version
+    source_revision
+    device
+    time_zone
+    was_user_entered
+    additional_metadata
+
+No enviar teacher_id, source, recorded_at ni last_modified_at. backendWearables.txt
+se contradice respecto a unit: 6.1 dice que el cliente no la envia, pero 6.2/6.3
+la incluyen y 6.2 indica que backend la valida. W00 debe confirmar el contrato
+ejecutable antes de fijar el CodingKey; los ejemplos actuales usan unit.
+
+5.2 Mapping HEART_RATE
+
+- value se obtiene con HKUnit.count().unitDivided(by: .minute()).
+- start_at y end_at conservan el intervalo original.
+- No agrupar varios UUID en un registro artificial.
+
+5.3 Mapping STEPS
+
+- value se obtiene con HKUnit.count().
+- start_at y end_at conservan el intervalo fuente.
+- No usar HKStatisticsQuery ni acumulados diarios para el payload.
+- No distribuir artificialmente el conteo dentro del intervalo.
+
+5.4 DELETE
+
+    operation                "DELETE"
+    data_type                tipo asociado al anchor/query
+    apple_health_sample_id   deletedObject.uuid.uuidString
+
+5.5 Procedencia y metadata
+
+- data_origin usa siempre el bundleIdentifier real de sourceRevision.source.
+- source_revision conserva name, bundle_identifier, version y product_type.
+- operating_system_version debe serializarse con el formato exacto aceptado por
+  el DTO backend.
+- device conserva solo los campos aprobados por contrato cuando existan.
+- sync_identifier, sync_version, time_zone y was_user_entered se extraen de las
+  claves HealthKit correspondientes cuando existan.
+- additional_metadata usa allowlist; no serializar metadata arbitraria.
+- No registrar payloads, valores de salud ni metadata en logs.
+
+
+6. MODELO LOCAL Y REGLA DE ANCHORS
+==================================
+
+Modelos propuestos, pendientes de implementacion:
+
+HealthOutboxRecord:
+
+- id;
+- teacherId;
+- dataType;
+- operation;
+- sourceRecordId;
+- payloadData opcional para UPSERT;
+- anchorGeneration/pendingAnchorData para vincular la lectura;
+- syncState PENDING | SENDING | ERROR;
+- attemptCount, createdAt, lastAttemptAt y lastError.
+
+HealthSyncStateRecord:
+
+- clave sintetica teacherId + dataType;
+- confirmedAnchorData;
+- pendingAnchorData;
+- initialSyncComplete;
+- lastSuccessfulSyncAt;
+- lastError.
+
+Invariantes:
+
+- aislamiento estricto por teacherId y dataType;
+- unicidad local por teacherId + dataType + sourceRecordId + operation;
+- HKQueryAnchor se archiva/desarchiva de forma segura como Data;
+- confirmedAnchorData solo avanza tras confirmar en backend todas las operaciones
+  asociadas al anchor pendiente;
+- addedSamples y deletedObjects se guardan atomica y localmente antes de llamar al
+  completion handler del observer y antes de cualquier request HTTP;
+- ante cierre, timeout, error HTTP o perdida de ACK se conservan outbox y anchor
+  confirmado anterior;
+- logout elimina credenciales, pero no elimina outbox ni anchors del docente;
+- una cuenta nunca envia ni confirma registros pertenecientes a otra cuenta.
+
+Protocolo por pagina:
+
+    leer desde confirmedAnchor
+        -> persistir UPSERT/DELETE + pendingAnchor en una transaccion
+        -> enviar todas las operaciones asociadas
+        -> validar respuesta completa e identidades
+        -> marcar exitosas y promover pendingAnchor a confirmedAnchor
+        -> continuar paginacion hasta consumir resultados
+
+No se avanzara el anchor si el batch completo no queda confirmado.
+
+
+7. ESTRATEGIA DE CONSULTA HEALTHKIT
+===================================
+
+- Comprobar HKHealthStore.isHealthDataAvailable().
+- Solicitar solo lectura de heartRate y stepCount desde Perfil.
+- Primera consulta por tipo: HKAnchoredObjectQuery con anchor nil y ventana
+  historica definida en la configuracion funcional.
+- Consultas posteriores: partir del confirmedAnchor persistido.
+- Aplicar limit y repetir consultas hasta consumir la pagina disponible.
+- Mantener un pipeline serial por docente/tipo para evitar dos lecturas sobre el
+  mismo anchor.
+- Conservar muestras de todas las fuentes entregadas por HealthKit; no filtrar a
+  Apple Watch, Zepp o iPhone salvo una decision de producto posterior.
+- Resultados vacios significan exclusivamente que no se recibieron muestras; no
+  permiten determinar si el permiso de lectura fue denegado.
+
+
+8. ENVIO Y CLASIFICACION DE ERRORES
+===================================
+
+- Construir lotes de hasta 1000 operaciones y comprobar 10 MiB antes del envio.
+- Conservar orden e identidad durante reintentos.
+- Validar que results tenga una entrada por operacion y que operation_index,
+  data_type y apple_health_sample_id coincidan con el request.
+- ACCEPTED, IGNORED y DELETED confirman la operacion.
+- 401 usa el refresh coordinado existente y un solo reintento.
+- 403 no se reintenta automaticamente.
+- 5xx, errores de transporte y timeout conservan PENDING con backoff.
+- 400, 409, 413, 415 y 422 pasan a ERROR/revision sin descartar el payload.
+- VERSION_CONFLICT no se resuelve alterando UUID, timestamps ni contenido.
+- Una respuesta parcial o incongruente no promueve el anchor.
+- No dividir automaticamente un registro ni eliminar metadata para superar un
+  rechazo; cualquier transformacion requiere una regla determinista aprobada.
+
+
+9. BACKGROUND DELIVERY
+======================
+
+- Habilitar HealthKit y com.apple.developer.healthkit.background-delivery.
+- Incluir UIBackgroundModes healthkit solo si la configuracion final de Xcode lo
+  requiere para el target y verificarlo contra la documentacion vigente de Apple.
+- Registrar HKObserverQuery para heartRate y stepCount al iniciar la app cuando
+  el usuario haya activado la funcionalidad.
+- Llamar enableBackgroundDelivery para ambos tipos.
+- Ante una notificacion, ejecutar HKAnchoredObjectQuery; el observer no contiene
+  los objetos que deben enviarse.
+- Llamar su completion handler despues de persistir localmente los cambios, sin
+  esperar necesariamente a completar el request remoto.
+- Coordinar este trigger con foreground, conectividad y BGTaskScheduler para que
+  exista un solo procesador de outbox.
+- No prometer frecuencia exacta ni depender del background para evitar perdida:
+  la recuperacion debe funcionar al relanzar la app.
+
+
+10. UI EN PERFIL
+================
+
+Agregar una seccion contextual "Datos de salud" con:
+
+- disponibilidad de HealthKit;
+- accion explicita para conectar/autorizar lectura;
+- tipos solicitados: frecuencia cardiaca y pasos;
+- estado local discreto: no configurado, listo, sincronizando o requiere revision;
+- fecha de ultima sincronizacion exitosa cuando exista;
+- accion manual de sincronizacion/reintento.
+
+La UI no debe afirmar "permiso rechazado". Tampoco debe mostrar fabricantes
+inferidos, datos clinicos, correlaciones con clases ni errores HTTP tecnicos.
+
+
+11. FASES DE IMPLEMENTACION
+===========================
+
+W00 — Confirmacion del contrato ejecutable
+
+- [ ] Obtener requirementsIos.txt/OpenAPI del backend implementado.
+- [ ] Confirmar JSON exacto de source_revision.operating_system_version.
+- [ ] Confirmar tipos/nullability y deny_unknown_fields de todos los opcionales.
+- [ ] Resolver la contradiccion sobre si unit se envia o la deriva el backend.
+- [ ] Confirmar si additional_metadata vacio se omite o se envia como objeto.
+- [ ] Confirmar ventana historica inicial; backendWearables.txt no fija duracion.
+- [ ] Ejecutar request manual valido y casos de error contra el servicio local.
+
+Criterio: fixtures JSON definitivos y ninguna ambiguedad que cambie los DTO.
+
+W01 — Contratos de dominio y red
+
+- [ ] Crear tipos de dominio Sendable para tipo, operacion y estado de salud.
+- [ ] Crear DTO Codable propio de Apple Health, separado del contrato Android.
+- [ ] Agregar appleHealthBatch a TeachLogEndpoint.
+- [ ] Implementar mapper HealthKit nuevo sin reutilizar el mapper provisional.
+- [ ] Añadir fixtures y pruebas de codificacion para HEART_RATE, STEPS y DELETE.
+- [ ] Probar decimales, fracciones de segundo, opcionales y allowlist.
+
+Criterio: JSON byte-semanticamente compatible con los fixtures del backend.
+
+W02 — Persistencia offline-first
+
+- [ ] Implementar HealthOutboxRecord y HealthSyncStateRecord en SwiftData.
+- [ ] Incorporarlos al Schema del ModelContainer.
+- [ ] Implementar actor/repositorio con transacciones por pagina de anchor.
+- [ ] Implementar archivado seguro de HKQueryAnchor.
+- [ ] Implementar aislamiento por docente/tipo y recuperacion tras relanzamiento.
+- [ ] Probar unicidad, logout, fallo entre lectura/persistencia y promocion atomica.
+
+Criterio: ninguna muestra o eliminacion depende de memoria del proceso.
+
+W03 — Autorizacion, lectura y mapping
+
+- [ ] Habilitar capability HealthKit y entitlement correspondiente.
+- [ ] Añadir NSHealthShareUsageDescription especifica; no añadir permiso de escritura.
+- [ ] Implementar HealthKitClient detras de protocolos fuera de Domain.
+- [ ] Solicitar heartRate y stepCount solo por accion contextual.
+- [ ] Implementar carga inicial y consultas incrementales paginadas por tipo.
+- [ ] Mapear sourceRevision, device y metadata aprobada.
+- [ ] Persistir HKDeletedObject con el tipo de su query.
+
+Criterio: lectura y persistencia verificadas en iPhone fisico sin envio remoto.
+
+W04 — Sincronizacion HTTP
+
+- [ ] Implementar HealthSyncService serializado y separado de TrackingSyncService.
+- [ ] Aplicar limites, validacion estricta de respuesta y clasificacion de errores.
+- [ ] Integrar auth/refresh existente sin exponer datos de salud en logs.
+- [ ] Activar triggers de foreground, conectividad y accion manual.
+- [ ] Probar ACK perdido, reintento idempotente, tombstone y VERSION_CONFLICT.
+
+Criterio: outbox y anchors solo se confirman con respuesta completa y valida.
+
+W05 — Perfil y ciclo de usuario
+
+- [ ] Añadir seccion Datos de salud en Perfil.
+- [ ] Exponer disponibilidad, configuracion, ultima sincronizacion y revision.
+- [ ] Mantener datos por docente al cerrar y cambiar de cuenta.
+- [ ] Verificar VoiceOver, Dynamic Type, contraste y modos claro/oscuro.
+
+Criterio: autorizacion contextual y estados comprensibles sin inferir permisos.
+
+W06 — Background delivery
+
+- [ ] Habilitar entitlement/modos requeridos e informar consecuencias de firma.
+- [ ] Registrar observers y enableBackgroundDelivery por tipo.
+- [ ] Persistir antes de completar el callback.
+- [ ] Coordinar observers, BGTaskScheduler, foreground y conectividad.
+- [ ] Probar terminacion, relanzamiento y ejecucion oportunista en iPhone fisico.
+
+Criterio: ningun trigger duplica procesadores ni adelanta anchors incorrectamente.
+
+W07 — Pruebas end-to-end de dispositivos
+
+- [ ] Apple Watch -> Apple Health -> TeachLog -> backend -> PostgreSQL.
+- [ ] Amazfit GTR 2 -> Zepp -> Apple Health -> TeachLog -> backend -> PostgreSQL.
+- [ ] Registrar evidencia real de data_origin, sourceRevision y device.
+- [ ] Probar muestras creadas, modificacion como DELETE+UPSERT y eliminaciones.
+- [ ] Probar fuentes multiples sin deduplicacion.
+- [ ] Medir batch/body/metadata con datos reales.
+- [ ] Verificar que tracking y Health Connect Android no cambian.
+
+Criterio: ambos flujos conservan identidad, intervalo, valor y procedencia reales.
+
+W08 — Privacidad y cierre
+
+- [ ] Verificar ausencia de payloads de salud, tokens e IP privadas en logs/repositorio.
+- [ ] Confirmar Privacy Nutrition Labels conforme a datos realmente enviados.
+- [ ] Publicar politica de privacidad accesible desde la app antes de distribucion.
+- [ ] Compilar y probar Debug/Release con configuracion real y HTTPS en produccion.
+- [ ] Documentar validaciones que solo pueden ejecutarse en dispositivo fisico.
+
+
+12. ARCHIVOS PREVISTOS
+======================
+
+Archivos existentes a modificar durante la implementacion, por fase:
+
+- teachLog/Network/APIConfiguration.swift
+- teachLog/Network/TeachLogAPIContracts.swift
+- teachLog/Persistence/TeachLogPersistence.swift
+- teachLog/App/teachLogApp.swift
+- teachLog/App/OpportunisticSyncCoordinator.swift, solo si se generaliza la
+  coordinacion sin alterar la sincronizacion de tracking;
+- teachLog/App/BackgroundSyncController.swift, solo si comparte trigger;
+- teachLog/Presentation/Profile/ProfileView.swift
+- teachLog/Presentation/Profile/ProfileViewModel.swift
+- teachLog/Configuration/Info-Debug.plist
+- teachLog/Configuration/Info-Release.plist
+- teachLog.xcodeproj/project.pbxproj
+
+Rutas nuevas propuestas, cuyos nombres deben confirmarse al iniciar cada fase:
+
+- teachLog/Domain/Health.swift
+- teachLog/Health/HealthKitClient.swift
+- teachLog/Health/HealthKitRecordMapper.swift
+- teachLog/Data/HealthSyncService.swift
+- teachLog/Persistence/HealthRecords.swift
+- teachLog/Persistence/SwiftDataHealthRepository.swift
+- teachLog/Configuration/TeachLog.entitlements
+- teachLogTests/HealthContractTests.swift
+- teachLogTests/HealthPersistenceTests.swift
+- teachLogTests/HealthSyncTests.swift
+
+No se copiara iosProject/Sources/Health/HealthKitRecordMapper.swift al target.
+
+
+13. VALIDACIONES OBLIGATORIAS POR INCREMENTO
+============================================
+
+1. Compilar el target con xcodebuild en simulador.
+2. Ejecutar las pruebas unitarias afectadas.
+3. Ejecutar pruebas UI de Perfil cuando cambie la presentacion.
+4. Validar Info.plist, entitlements, capability y firma cuando se habilite HealthKit.
+5. Probar claro/oscuro, Dynamic Type y VoiceOver para la UI nueva.
+6. Probar autorizacion, lectura, observers y background delivery en iPhone fisico.
+7. Ejecutar pruebas contractuales contra Wearable Data Service y PostgreSQL.
+8. Ejecutar git diff --check y revisar que no existan secretos ni datos de salud.
+
+
+14. RIESGOS Y PUNTOS PENDIENTES
+===============================
+
+- backendWearables.txt describe el contrato implementado, pero el archivo
+  canonico requirementsIos.txt del backend no esta en este repositorio. W00 debe
+  cerrarse antes de codificar DTOs definitivos.
+- La ventana historica inicial no esta fijada. No asumir automaticamente los 30
+  dias usados por Android.
+- El endpoint GET /health-data con filtro source sigue pendiente en backend y no
+  forma parte del envio MVP.
+- El rollback de la migracion backend permanece sin validar; no bloquea el DTO
+  iOS, pero debe constar en la validacion integral del servicio.
+- HealthKit puede no exponer device completo para datos escritos por Zepp. La app
+  debe enviar null/ausente segun contrato, no fabricar valores.
+- Apple Health puede contener datos duplicados logicamente entre aplicaciones y
+  ecosistemas. El backend decidio conservarlos sin deduplicacion automatica.
+- Produccion aun requiere WEARABLE_BASE_URL HTTPS real, firma y configuracion de
+  privacidad antes de distribuir.
+
+
+15. ACTUALIZACIONES DOCUMENTALES POSTERIORES
+============================================
+
+Al iniciar W01 deben actualizarse las referencias que aun describen HealthKit
+como bloqueado o enlazan health-data/batch:
+
+- roadmap_ios.txt: D08, S11, S12 y O17-O19;
+- iosProject/instructionsIos.txt: secciones 4 y 9;
+- iosProject/Reference/local-persistence-schema.md, si el modelo final cambia;
+- iosProject/Sources/Health/HealthKitRecordMapper.swift: retirar, reemplazar o
+  marcar como obsoleto para impedir uso accidental.
+
+Estas actualizaciones documentales no forman parte de la creacion de este roadmap
+y no deben realizarse silenciosamente junto con codigo funcional.
