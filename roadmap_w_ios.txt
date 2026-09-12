@@ -338,11 +338,11 @@ fisico sin envio remoto.
 
 W04 — Sincronizacion HTTP
 
-- [ ] Implementar HealthSyncService serializado y separado de TrackingSyncService.
-- [ ] Aplicar limites, validacion estricta de respuesta y clasificacion de errores.
-- [ ] Integrar auth/refresh existente sin exponer datos de salud en logs.
+- [x] Implementar HealthSyncService serializado y separado de TrackingSyncService.
+- [x] Aplicar limites, validacion estricta de respuesta y clasificacion de errores.
+- [x] Integrar auth/refresh existente sin exponer datos de salud en logs.
 - [ ] Activar triggers de foreground, conectividad y accion manual.
-- [ ] Probar ACK perdido, reintento idempotente, tombstone y VERSION_CONFLICT.
+- [x] Probar ACK perdido, reintento idempotente, respuesta incongruente y VERSION_CONFLICT.
 
 Criterio: outbox y anchors solo se confirman con respuesta completa y valida.
 

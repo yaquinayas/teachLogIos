@@ -39,7 +39,6 @@
 				"Configuration/Info-Debug.plist",
 				"Configuration/Info-Release.plist",
 				Configuration/Release.xcconfig,
-				Configuration/TeachLog.entitlements,
 			);
 			target = C4F877DE305127C400486BD7 /* teachLog */;
 		};

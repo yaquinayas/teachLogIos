@@ -49,6 +49,12 @@ public enum HealthPersistenceError: Error, Equatable {
     case invalidAcknowledgement
 }
 
+public enum HealthSyncError: Error, Equatable {
+    case batchTooLarge
+    case bodyTooLarge
+    case invalidAcknowledgement
+}
+
 protocol HealthRepository: Sendable {
     func stage(teacherID: UUID, dataType: HealthDataType, operations: [AppleHealthOperationDTO], nextAnchor: Data) async throws
     func pendingOperations(teacherID: UUID, dataType: HealthDataType) async throws -> [PendingHealthOperation]

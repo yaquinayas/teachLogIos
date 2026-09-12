@@ -293,6 +293,8 @@ public struct AppleHealthDeviceDTO: Codable, Sendable {
 
 public struct AppleHealthBatchResponseDTO: Codable, Sendable {
     public let results: [AppleHealthOperationResultDTO]
+
+    public init(results: [AppleHealthOperationResultDTO]) { self.results = results }
 }
 
 public struct AppleHealthOperationResultDTO: Codable, Sendable {
@@ -300,6 +302,14 @@ public struct AppleHealthOperationResultDTO: Codable, Sendable {
     public let dataType: HealthDataType
     public let appleHealthSampleID: String
     public let status: HealthOperationStatus
+
+    public init(operationIndex: Int, dataType: HealthDataType, appleHealthSampleID: String,
+                status: HealthOperationStatus) {
+        self.operationIndex = operationIndex
+        self.dataType = dataType
+        self.appleHealthSampleID = appleHealthSampleID
+        self.status = status
+    }
 
     enum CodingKeys: String, CodingKey {
         case status
