@@ -291,24 +291,24 @@ inferidos, datos clinicos, correlaciones con clases ni errores HTTP tecnicos.
 
 W00 — Confirmacion del contrato ejecutable
 
-- [ ] Obtener requirementsIos.txt/OpenAPI del backend implementado.
-- [ ] Confirmar JSON exacto de source_revision.operating_system_version.
-- [ ] Confirmar tipos/nullability y deny_unknown_fields de todos los opcionales.
-- [ ] Resolver la contradiccion sobre si unit se envia o la deriva el backend.
-- [ ] Confirmar si additional_metadata vacio se omite o se envia como objeto.
-- [ ] Confirmar ventana historica inicial; backendWearables.txt no fija duracion.
+- [x] Obtener requirementsIos.txt del backend implementado. No existe OpenAPI.
+- [x] Adoptar major.minor.patch para source_revision.operating_system_version.
+- [x] Confirmar tipos/nullability y deny_unknown_fields de todos los opcionales.
+- [x] Confirmar que unit se envia y el backend valida count/min o count.
+- [x] Confirmar que additional_metadata se omite o se envia como objeto; nunca null.
+- [x] Fijar ventana historica inicial igual a Android: ultimos 30 dias.
 - [ ] Ejecutar request manual valido y casos de error contra el servicio local.
 
 Criterio: fixtures JSON definitivos y ninguna ambiguedad que cambie los DTO.
 
 W01 — Contratos de dominio y red
 
-- [ ] Crear tipos de dominio Sendable para tipo, operacion y estado de salud.
-- [ ] Crear DTO Codable propio de Apple Health, separado del contrato Android.
-- [ ] Agregar appleHealthBatch a TeachLogEndpoint.
-- [ ] Implementar mapper HealthKit nuevo sin reutilizar el mapper provisional.
-- [ ] Añadir fixtures y pruebas de codificacion para HEART_RATE, STEPS y DELETE.
-- [ ] Probar decimales, fracciones de segundo, opcionales y allowlist.
+- [x] Crear tipos de dominio Sendable para tipo, operacion y estado de salud.
+- [x] Crear DTO Codable propio de Apple Health, separado del contrato Android.
+- [x] Agregar appleHealthBatch a TeachLogEndpoint.
+- [x] Implementar mapper HealthKit nuevo sin reutilizar el mapper provisional.
+- [x] Añadir fixtures y pruebas de codificacion para HEART_RATE, STEPS y DELETE.
+- [x] Probar decimales, fracciones de segundo, opcionales y allowlist.
 
 Criterio: JSON byte-semanticamente compatible con los fixtures del backend.
 

@@ -73,11 +73,11 @@ public enum TeachLogEndpoint: Sendable {
     case sessions, activeSession, session(id: String), eventBatch
     case suggestions, suggestion(id: String), updateSuggestion(id: String), deleteSuggestion(id: String)
     case formLatest(formId: String), submitForm(formId: String, versionId: String)
-    case healthBatch
+    case healthBatch, appleHealthBatch
 
     public var method: HTTPMethod {
         switch self {
-        case .login, .refresh, .eventBatch, .suggestions, .submitForm, .healthBatch: .post
+        case .login, .refresh, .eventBatch, .suggestions, .submitForm, .healthBatch, .appleHealthBatch: .post
         case .updateOnboarding, .updateSuggestion: .patch
         case .deleteSuggestion: .delete
         default: .get
@@ -101,6 +101,7 @@ public enum TeachLogEndpoint: Sendable {
         case .formLatest(let formId): "forms/\(formId)/last_version"
         case .submitForm(let formId, let versionId): "forms/\(formId)/versions/\(versionId)/saveresponse"
         case .healthBatch: "health-data/batch"
+        case .appleHealthBatch: "health-data/apple-health/batch"
         }
     }
 }

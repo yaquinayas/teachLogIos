@@ -155,6 +155,160 @@ public struct HealthOperationResultDTO: Codable, Sendable {
     }
 }
 
+public struct AppleHealthBatchRequestDTO: Codable, Sendable {
+    public let operations: [AppleHealthOperationDTO]
+
+    public init(operations: [AppleHealthOperationDTO]) { self.operations = operations }
+}
+
+public struct AppleHealthOperationDTO: Codable, Sendable {
+    public let operation: HealthOperationKind
+    public let dataType: HealthDataType
+    public let appleHealthSampleID: String?
+    public let record: AppleHealthRecordDTO?
+
+    public static func upsert(record: AppleHealthRecordDTO, dataType: HealthDataType) -> Self {
+        Self(operation: .upsert, dataType: dataType, appleHealthSampleID: nil, record: record)
+    }
+
+    public static func delete(sampleID: String, dataType: HealthDataType) -> Self {
+        Self(operation: .delete, dataType: dataType, appleHealthSampleID: sampleID, record: nil)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case operation, record
+        case dataType = "data_type"
+        case appleHealthSampleID = "apple_health_sample_id"
+    }
+}
+
+public struct AppleHealthRecordDTO: Codable, Sendable {
+    public let appleHealthSampleID: String
+    public let startAt: Date
+    public let endAt: Date
+    public let dataOrigin: String
+    public let value: Decimal
+    public let unit: HealthUnit
+    public let syncIdentifier: String?
+    public let syncVersion: Int64?
+    public let wasUserEntered: Bool?
+    public let sourceRevision: AppleHealthSourceRevisionDTO?
+    public let device: AppleHealthDeviceDTO?
+    public let timeZone: String?
+    public let additionalMetadata: [String: JSONValue]
+
+    public init(appleHealthSampleID: String, startAt: Date, endAt: Date, dataOrigin: String,
+                value: Decimal, unit: HealthUnit, syncIdentifier: String? = nil,
+                syncVersion: Int64? = nil, wasUserEntered: Bool? = nil,
+                sourceRevision: AppleHealthSourceRevisionDTO? = nil,
+                device: AppleHealthDeviceDTO? = nil, timeZone: String? = nil,
+                additionalMetadata: [String: JSONValue] = [:]) {
+        self.appleHealthSampleID = appleHealthSampleID
+        self.startAt = startAt
+        self.endAt = endAt
+        self.dataOrigin = dataOrigin
+        self.value = value
+        self.unit = unit
+        self.syncIdentifier = syncIdentifier
+        self.syncVersion = syncVersion
+        self.wasUserEntered = wasUserEntered
+        self.sourceRevision = sourceRevision
+        self.device = device
+        self.timeZone = timeZone
+        self.additionalMetadata = additionalMetadata
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case value, unit, device
+        case appleHealthSampleID = "apple_health_sample_id"
+        case startAt = "start_at"
+        case endAt = "end_at"
+        case dataOrigin = "data_origin"
+        case syncIdentifier = "sync_identifier"
+        case syncVersion = "sync_version"
+        case wasUserEntered = "was_user_entered"
+        case sourceRevision = "source_revision"
+        case timeZone = "time_zone"
+        case additionalMetadata = "additional_metadata"
+    }
+}
+
+public struct AppleHealthSourceRevisionDTO: Codable, Sendable {
+    public let name: String?
+    public let bundleIdentifier: String?
+    public let version: String?
+    public let productType: String?
+    public let operatingSystemVersion: String?
+
+    public init(name: String? = nil, bundleIdentifier: String? = nil, version: String? = nil,
+                productType: String? = nil, operatingSystemVersion: String? = nil) {
+        self.name = name
+        self.bundleIdentifier = bundleIdentifier
+        self.version = version
+        self.productType = productType
+        self.operatingSystemVersion = operatingSystemVersion
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, version
+        case bundleIdentifier = "bundle_identifier"
+        case productType = "product_type"
+        case operatingSystemVersion = "operating_system_version"
+    }
+}
+
+public struct AppleHealthDeviceDTO: Codable, Sendable {
+    public let name: String?
+    public let manufacturer: String?
+    public let model: String?
+    public let hardwareVersion: String?
+    public let firmwareVersion: String?
+    public let softwareVersion: String?
+    public let localIdentifier: String?
+    public let udiDeviceIdentifier: String?
+
+    public init(name: String? = nil, manufacturer: String? = nil, model: String? = nil,
+                hardwareVersion: String? = nil, firmwareVersion: String? = nil,
+                softwareVersion: String? = nil, localIdentifier: String? = nil,
+                udiDeviceIdentifier: String? = nil) {
+        self.name = name
+        self.manufacturer = manufacturer
+        self.model = model
+        self.hardwareVersion = hardwareVersion
+        self.firmwareVersion = firmwareVersion
+        self.softwareVersion = softwareVersion
+        self.localIdentifier = localIdentifier
+        self.udiDeviceIdentifier = udiDeviceIdentifier
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, manufacturer, model
+        case hardwareVersion = "hardware_version"
+        case firmwareVersion = "firmware_version"
+        case softwareVersion = "software_version"
+        case localIdentifier = "local_identifier"
+        case udiDeviceIdentifier = "udi_device_identifier"
+    }
+}
+
+public struct AppleHealthBatchResponseDTO: Codable, Sendable {
+    public let results: [AppleHealthOperationResultDTO]
+}
+
+public struct AppleHealthOperationResultDTO: Codable, Sendable {
+    public let operationIndex: Int
+    public let dataType: HealthDataType
+    public let appleHealthSampleID: String
+    public let status: HealthOperationStatus
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case operationIndex = "operation_index"
+        case dataType = "data_type"
+        case appleHealthSampleID = "apple_health_sample_id"
+    }
+}
+
 public enum JSONValue: Codable, Hashable, Sendable {
     case string(String), integer(Int64), decimal(Double), boolean(Bool)
     case object([String: JSONValue]), array([JSONValue]), null
@@ -183,4 +337,3 @@ public enum JSONValue: Codable, Hashable, Sendable {
         }
     }
 }
-
