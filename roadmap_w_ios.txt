@@ -1,7 +1,7 @@
 ROADMAP IOS — HEALTHKIT Y SINCRONIZACION DE WEARABLES
 =====================================================
 
-Estado: PLAN DE IMPLEMENTACION PENDIENTE.
+Estado: IMPLEMENTACION EN CURSO.
 Fecha de elaboracion: 2026-09-12.
 Aplicacion: TeachLog iOS nativo.
 Fuente principal: backendWearables.txt.
@@ -341,7 +341,7 @@ W04 — Sincronizacion HTTP
 - [x] Implementar HealthSyncService serializado y separado de TrackingSyncService.
 - [x] Aplicar limites, validacion estricta de respuesta y clasificacion de errores.
 - [x] Integrar auth/refresh existente sin exponer datos de salud en logs.
-- [ ] Activar triggers de foreground, conectividad y accion manual.
+- [x] Activar triggers de foreground, conectividad y accion manual.
 - [x] Probar ACK perdido, reintento idempotente, respuesta incongruente y VERSION_CONFLICT.
 
 Criterio: outbox y anchors solo se confirman con respuesta completa y valida.
@@ -357,10 +357,10 @@ Criterio: autorizacion contextual y estados comprensibles sin inferir permisos.
 
 W06 — Background delivery
 
-- [ ] Habilitar entitlement/modos requeridos e informar consecuencias de firma.
-- [ ] Registrar observers y enableBackgroundDelivery por tipo.
-- [ ] Persistir antes de completar el callback.
-- [ ] Coordinar observers, BGTaskScheduler, foreground y conectividad.
+- [x] Habilitar entitlement/modos requeridos e informar consecuencias de firma.
+- [x] Registrar observers y enableBackgroundDelivery por tipo.
+- [x] Persistir antes de completar el callback.
+- [x] Coordinar observers, BGTaskScheduler, foreground y conectividad.
 - [ ] Probar terminacion, relanzamiento y ejecucion oportunista en iPhone fisico.
 
 Criterio: ningun trigger duplica procesadores ni adelanta anchors incorrectamente.

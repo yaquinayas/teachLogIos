@@ -28,6 +28,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>healthkit</string>
 	</array>
 	<key>WEARABLE_BASE_URL</key>
 	<string>$(WEARABLE_BASE_URL)</string>

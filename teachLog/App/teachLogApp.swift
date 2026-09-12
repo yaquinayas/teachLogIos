@@ -15,6 +15,7 @@ struct teachLogApp: App {
     private let syncCoordinator: OpportunisticSyncCoordinator?
     private let connectivityMonitor: ConnectivityMonitor?
     private let backgroundSync: BackgroundSyncController?
+    private let healthBackground: HealthBackgroundDelivery?
 
     init() {
         do {
@@ -38,15 +39,26 @@ struct teachLogApp: App {
             let tracking = SwiftDataTrackingRepository(modelContainer: container)
             let healthRepository = SwiftDataHealthRepository(modelContainer: container)
             let healthReader = HealthKitClient()
+            let healthSync = HealthSyncService(repository: healthRepository, authentication: authentication,
+                                               baseURL: configuration.wearableBaseURL)
+            let healthBackground = HealthBackgroundDelivery(authentication: authentication, reader: healthReader,
+                                                            repository: healthRepository, sync: healthSync)
+            self.healthBackground = healthBackground
             let catalog = DefaultActivityCatalogRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, cache: cache)
             let contexts = DefaultTeachingContextsRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, cache: cache)
             let sync = TrackingSyncService(repository: tracking, authentication: authentication, baseURL: configuration.trackingBaseURL)
-            let syncCoordinator = OpportunisticSyncCoordinator { try? await sync.synchronize() }
+            let syncCoordinator = OpportunisticSyncCoordinator {
+                try? await sync.synchronize()
+                try? await healthBackground.synchronizeIfConfigured()
+            }
             self.syncCoordinator = syncCoordinator
             let connectivityMonitor = ConnectivityMonitor(coordinator: syncCoordinator)
             self.connectivityMonitor = connectivityMonitor
             connectivityMonitor.start()
-            let backgroundSync = BackgroundSyncController { try await sync.synchronize() }
+            let backgroundSync = BackgroundSyncController {
+                try await sync.synchronize()
+                try await healthBackground.synchronizeIfConfigured()
+            }
             self.backgroundSync = backgroundSync
             backgroundSync.register()
             _model = State(initialValue: AppSessionModel(authentication: authentication, onboarding: onboarding, makeHome: {
@@ -92,10 +104,9 @@ struct teachLogApp: App {
                 })
             }, makeProfile: {
                 let teacherID = try await authentication.teacherID()
-                let healthSync = HealthSyncService(repository: healthRepository, authentication: authentication,
-                                                   baseURL: configuration.wearableBaseURL)
                 let healthService = DefaultHealthProfileService(teacherID: teacherID, reader: healthReader,
-                                                                repository: healthRepository, sync: healthSync)
+                                                                repository: healthRepository, sync: healthSync,
+                                                                background: healthBackground)
                 return ProfileViewModel(
                     service: DefaultProfileService(teacherID: teacherID, authentication: authentication,
                         onboarding: onboarding, contexts: contexts, tracking: tracking),
@@ -106,6 +117,7 @@ struct teachLogApp: App {
             syncCoordinator = nil
             connectivityMonitor = nil
             backgroundSync = nil
+            healthBackground = nil
             _model = State(initialValue: nil)
         }
     }
@@ -121,6 +133,7 @@ struct teachLogApp: App {
             }
             .tint(colorScheme == .dark ? TeachLogColors.darkPrimary : TeachLogColors.lightPrimary)
             .task { await syncCoordinator?.enteredForeground() }
+            .task { await healthBackground?.startIfConfigured() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await syncCoordinator?.enteredForeground() } }
                 if phase == .background { backgroundSync?.schedule() }

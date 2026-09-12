@@ -147,6 +147,12 @@ actor SwiftDataHealthRepository: HealthRepository {
         )
     }
 
+    func isConfigured(teacherID: UUID) throws -> Bool {
+        try modelContext.fetchCount(FetchDescriptor<HealthSyncStateRecord>(predicate: #Predicate {
+            $0.teacherId == teacherID
+        })) > 0
+    }
+
     private func sourceRecordID(_ operation: AppleHealthOperationDTO) throws -> String {
         let value: String?
         switch operation.operation {

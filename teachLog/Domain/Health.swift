@@ -1,6 +1,6 @@
 import Foundation
 
-public enum HealthDataType: String, Codable, Sendable {
+public enum HealthDataType: String, Codable, Sendable, CaseIterable {
     case heartRate = "HEART_RATE"
     case steps = "STEPS"
 }
@@ -83,4 +83,11 @@ protocol HealthRepository: Sendable {
     func acknowledge(teacherID: UUID, ids: Set<UUID>) async throws
     func recoverInterruptedAttempts(teacherID: UUID) async throws
     func profileSnapshot(teacherID: UUID, available: Bool) async throws -> HealthProfileSnapshot
+    func isConfigured(teacherID: UUID) async throws -> Bool
+}
+
+protocol HealthBackgroundActivating: Sendable {
+    func startIfConfigured() async
+    func activate() async
+    func synchronizeIfConfigured() async throws
 }

@@ -14,10 +14,25 @@ enum HealthKitClientError: Error, Equatable {
     case invalidResult
 }
 
+private final class HealthObserverCompletion: @unchecked Sendable {
+    private let action: () -> Void
+
+    init(_ action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    func call() {
+        action()
+    }
+}
+
 protocol HealthKitReading: Sendable {
     var isAvailable: Bool { get }
     func requestReadAuthorization() async throws
     func readPage(dataType: HealthDataType, anchorData: Data?) async throws -> HealthKitReadPage
+    func startBackgroundDelivery(
+        changeHandler: @escaping @Sendable (HealthDataType) async -> Void
+    ) async throws
 }
 
 final class HealthKitClient: HealthKitReading, @unchecked Sendable {
@@ -25,6 +40,8 @@ final class HealthKitClient: HealthKitReading, @unchecked Sendable {
 
     private let store: HKHealthStore
     private let now: @Sendable () -> Date
+    private let queryLock = NSLock()
+    private var observerQueries: [HKObserverQuery] = []
 
     init(store: HKHealthStore = HKHealthStore(), now: @escaping @Sendable () -> Date = Date.init) {
         self.store = store
@@ -92,6 +109,39 @@ final class HealthKitClient: HealthKitReading, @unchecked Sendable {
                 }
             }
             store.execute(query)
+        }
+    }
+
+    func startBackgroundDelivery(
+        changeHandler: @escaping @Sendable (HealthDataType) async -> Void
+    ) async throws {
+        guard isAvailable else { throw HealthKitClientError.unavailable }
+        let types = try HealthDataType.allCases.map { ($0, try Self.quantityType($0)) }
+        for (dataType, sampleType) in types {
+            try await enableBackgroundDelivery(for: sampleType)
+            let query = HKObserverQuery(sampleType: sampleType, predicate: nil) { _, completion, error in
+                guard error == nil else {
+                    completion()
+                    return
+                }
+                let completion = HealthObserverCompletion(completion)
+                Task {
+                    await changeHandler(dataType)
+                    completion.call()
+                }
+            }
+            queryLock.withLock { observerQueries.append(query) }
+            store.execute(query)
+        }
+    }
+
+    private func enableBackgroundDelivery(for type: HKObjectType) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            store.enableBackgroundDelivery(for: type, frequency: .immediate) { success, error in
+                if let error { continuation.resume(throwing: error) }
+                else if success { continuation.resume() }
+                else { continuation.resume(throwing: HealthKitClientError.invalidResult) }
+            }
         }
     }
 

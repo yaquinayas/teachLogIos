@@ -5,13 +5,15 @@ actor DefaultHealthProfileService: HealthProfileService {
     private let reader: any HealthKitReading
     private let repository: any HealthRepository
     private let sync: HealthSyncService
+    private let background: (any HealthBackgroundActivating)?
 
     init(teacherID: UUID, reader: any HealthKitReading, repository: any HealthRepository,
-         sync: HealthSyncService) {
+         sync: HealthSyncService, background: (any HealthBackgroundActivating)? = nil) {
         self.teacherID = teacherID
         self.reader = reader
         self.repository = repository
         self.sync = sync
+        self.background = background
     }
 
     func status() async throws -> HealthProfileSnapshot {
@@ -20,7 +22,9 @@ actor DefaultHealthProfileService: HealthProfileService {
 
     func connectAndSynchronize() async throws -> HealthProfileSnapshot {
         try await reader.requestReadAuthorization()
-        return try await synchronize()
+        let snapshot = try await synchronize()
+        await background?.activate()
+        return snapshot
     }
 
     func synchronize() async throws -> HealthProfileSnapshot {
