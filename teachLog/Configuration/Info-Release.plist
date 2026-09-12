@@ -10,6 +10,8 @@
 	</array>
 	<key>FORMS_BASE_URL</key>
 	<string>$(FORMS_BASE_URL)</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>TeachLog lee tu frecuencia cardíaca y tus pasos para sincronizarlos con tu cuenta docente.</string>
 	<key>ONBOARDING_FORM_ID</key>
 	<string>$(ONBOARDING_FORM_ID)</string>
 	<key>TEACHLOG_ENVIRONMENT</key>

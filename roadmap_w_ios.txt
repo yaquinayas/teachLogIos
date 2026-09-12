@@ -325,15 +325,16 @@ Criterio: ninguna muestra o eliminacion depende de memoria del proceso.
 
 W03 — Autorizacion, lectura y mapping
 
-- [ ] Habilitar capability HealthKit y entitlement correspondiente.
-- [ ] Añadir NSHealthShareUsageDescription especifica; no añadir permiso de escritura.
-- [ ] Implementar HealthKitClient detras de protocolos fuera de Domain.
-- [ ] Solicitar heartRate y stepCount solo por accion contextual.
-- [ ] Implementar carga inicial y consultas incrementales paginadas por tipo.
-- [ ] Mapear sourceRevision, device y metadata aprobada.
-- [ ] Persistir HKDeletedObject con el tipo de su query.
+- [x] Habilitar capability HealthKit y entitlement correspondiente.
+- [x] Añadir NSHealthShareUsageDescription especifica; no añadir permiso de escritura.
+- [x] Implementar HealthKitClient detras de protocolos fuera de Domain.
+- [x] Preparar solicitud exclusiva de heartRate y stepCount para accion contextual.
+- [x] Implementar carga inicial de 30 dias y consultas incrementales paginadas por tipo.
+- [x] Mapear sourceRevision, device y metadata aprobada.
+- [x] Persistir HKDeletedObject con el tipo de su query.
 
-Criterio: lectura y persistencia verificadas en iPhone fisico sin envio remoto.
+Criterio pendiente de dispositivo: lectura y persistencia verificadas en iPhone
+fisico sin envio remoto.
 
 W04 — Sincronizacion HTTP
 

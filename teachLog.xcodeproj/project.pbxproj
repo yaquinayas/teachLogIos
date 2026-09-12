@@ -39,6 +39,7 @@
 				"Configuration/Info-Debug.plist",
 				"Configuration/Info-Release.plist",
 				Configuration/Release.xcconfig,
+				Configuration/TeachLog.entitlements,
 			);
 			target = C4F877DE305127C400486BD7 /* teachLog */;
 		};
@@ -203,6 +204,11 @@
 				TargetAttributes = {
 					C4F877DE305127C400486BD7 = {
 						CreatedOnToolsVersion = 26.6;
+						SystemCapabilities = {
+							com.apple.HealthKit = {
+								enabled = 1;
+							};
+						};
 					};
 					C4F877EB305127C600486BD7 = {
 						CreatedOnToolsVersion = 26.6;
@@ -422,6 +428,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = teachLog/Configuration/TeachLog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5HTH98SW58;
@@ -456,6 +463,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = teachLog/Configuration/TeachLog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5HTH98SW58;
