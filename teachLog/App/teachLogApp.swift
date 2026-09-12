@@ -36,6 +36,8 @@ struct teachLogApp: App {
                 submissions: SwiftDataOnboardingSubmissionStore(modelContainer: container))
             let cache = SwiftDataCatalogCache(modelContainer: container)
             let tracking = SwiftDataTrackingRepository(modelContainer: container)
+            let healthRepository = SwiftDataHealthRepository(modelContainer: container)
+            let healthReader = HealthKitClient()
             let catalog = DefaultActivityCatalogRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, cache: cache)
             let contexts = DefaultTeachingContextsRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, cache: cache)
             let sync = TrackingSyncService(repository: tracking, authentication: authentication, baseURL: configuration.trackingBaseURL)
@@ -90,8 +92,15 @@ struct teachLogApp: App {
                 })
             }, makeProfile: {
                 let teacherID = try await authentication.teacherID()
-                return ProfileViewModel(service: DefaultProfileService(teacherID: teacherID,
-                    authentication: authentication, onboarding: onboarding, contexts: contexts, tracking: tracking))
+                let healthSync = HealthSyncService(repository: healthRepository, authentication: authentication,
+                                                   baseURL: configuration.wearableBaseURL)
+                let healthService = DefaultHealthProfileService(teacherID: teacherID, reader: healthReader,
+                                                                repository: healthRepository, sync: healthSync)
+                return ProfileViewModel(
+                    service: DefaultProfileService(teacherID: teacherID, authentication: authentication,
+                        onboarding: onboarding, contexts: contexts, tracking: tracking),
+                    healthService: healthService
+                )
             }))
         } catch {
             syncCoordinator = nil

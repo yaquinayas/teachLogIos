@@ -55,6 +55,25 @@ public enum HealthSyncError: Error, Equatable {
     case invalidAcknowledgement
 }
 
+public enum HealthConnectionState: String, Sendable {
+    case notConfigured
+    case ready
+    case syncing
+    case requiresReview
+}
+
+public struct HealthProfileSnapshot: Sendable {
+    public let available: Bool
+    public let state: HealthConnectionState
+    public let lastSuccessfulSyncAt: Date?
+}
+
+protocol HealthProfileService: Sendable {
+    func status() async throws -> HealthProfileSnapshot
+    func connectAndSynchronize() async throws -> HealthProfileSnapshot
+    func synchronize() async throws -> HealthProfileSnapshot
+}
+
 protocol HealthRepository: Sendable {
     func stage(teacherID: UUID, dataType: HealthDataType, operations: [AppleHealthOperationDTO], nextAnchor: Data) async throws
     func pendingOperations(teacherID: UUID, dataType: HealthDataType) async throws -> [PendingHealthOperation]
@@ -63,4 +82,5 @@ protocol HealthRepository: Sendable {
     func finishAttempt(teacherID: UUID, ids: Set<UUID>, functionalError: Bool) async throws
     func acknowledge(teacherID: UUID, ids: Set<UUID>) async throws
     func recoverInterruptedAttempts(teacherID: UUID) async throws
+    func profileSnapshot(teacherID: UUID, available: Bool) async throws -> HealthProfileSnapshot
 }

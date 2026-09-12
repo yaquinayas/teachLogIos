@@ -123,6 +123,30 @@ actor SwiftDataHealthRepository: HealthRepository {
         }
     }
 
+    func profileSnapshot(teacherID: UUID, available: Bool) throws -> HealthProfileSnapshot {
+        let states = try modelContext.fetch(FetchDescriptor<HealthSyncStateRecord>(predicate: #Predicate {
+            $0.teacherId == teacherID
+        }))
+        let outbox = try modelContext.fetch(FetchDescriptor<HealthOutboxRecord>(predicate: #Predicate {
+            $0.teacherId == teacherID
+        }))
+        let state: HealthConnectionState
+        if outbox.contains(where: { $0.syncState == HealthSyncState.error.rawValue }) {
+            state = .requiresReview
+        } else if outbox.contains(where: { $0.syncState == HealthSyncState.syncing.rawValue }) {
+            state = .syncing
+        } else if states.isEmpty {
+            state = .notConfigured
+        } else {
+            state = .ready
+        }
+        return HealthProfileSnapshot(
+            available: available,
+            state: state,
+            lastSuccessfulSyncAt: states.compactMap(\.lastSuccessfulSyncAt).max()
+        )
+    }
+
     private func sourceRecordID(_ operation: AppleHealthOperationDTO) throws -> String {
         let value: String?
         switch operation.operation {

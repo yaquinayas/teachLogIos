@@ -29,6 +29,26 @@ struct ProfileView: View {
                         }
                     }
                 }
+                Section("Datos de salud") {
+                    if let health = model.health {
+                        LabeledContent("Disponibilidad", value: health.available ? "Disponible" : "No disponible")
+                        LabeledContent("Estado", value: healthLabel(health.state))
+                        if let date = health.lastSuccessfulSyncAt {
+                            LabeledContent("Última sincronización") { Text(date, style: .relative) }
+                        }
+                        if health.available {
+                            Button(health.state == .notConfigured ? "Conectar Apple Health" : "Sincronizar ahora") {
+                                Task {
+                                    if health.state == .notConfigured { await model.connectHealth() }
+                                    else { await model.synchronizeHealth() }
+                                }
+                            }
+                            .disabled(model.healthBusy)
+                            .accessibilityIdentifier("profile.health.action")
+                        }
+                    }
+                    if model.healthBusy { ProgressView("Sincronizando datos de salud") }
+                }
             } else if model.loading { ProgressView("Cargando perfil") }
             if let error = model.errorMessage { Text(error).foregroundStyle(.red); Button("Reintentar") { Task { await model.load() } } }
             Section {
@@ -40,5 +60,14 @@ struct ProfileView: View {
         .navigationTitle("Perfil")
         .refreshable { await model.load() }
         .task { await model.load() }
+    }
+
+    private func healthLabel(_ state: HealthConnectionState) -> String {
+        switch state {
+        case .notConfigured: "No configurado"
+        case .ready: "Listo"
+        case .syncing: "Sincronizando"
+        case .requiresReview: "Requiere revisión"
+        }
     }
 }

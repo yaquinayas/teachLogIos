@@ -348,9 +348,9 @@ Criterio: outbox y anchors solo se confirman con respuesta completa y valida.
 
 W05 — Perfil y ciclo de usuario
 
-- [ ] Añadir seccion Datos de salud en Perfil.
-- [ ] Exponer disponibilidad, configuracion, ultima sincronizacion y revision.
-- [ ] Mantener datos por docente al cerrar y cambiar de cuenta.
+- [x] Añadir seccion Datos de salud en Perfil.
+- [x] Exponer disponibilidad, configuracion, ultima sincronizacion y revision.
+- [x] Mantener datos por docente al cerrar y cambiar de cuenta.
 - [ ] Verificar VoiceOver, Dynamic Type, contraste y modos claro/oscuro.
 
 Criterio: autorizacion contextual y estados comprensibles sin inferir permisos.
