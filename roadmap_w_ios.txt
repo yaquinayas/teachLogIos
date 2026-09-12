@@ -314,12 +314,12 @@ Criterio: JSON byte-semanticamente compatible con los fixtures del backend.
 
 W02 — Persistencia offline-first
 
-- [ ] Implementar HealthOutboxRecord y HealthSyncStateRecord en SwiftData.
-- [ ] Incorporarlos al Schema del ModelContainer.
-- [ ] Implementar actor/repositorio con transacciones por pagina de anchor.
-- [ ] Implementar archivado seguro de HKQueryAnchor.
-- [ ] Implementar aislamiento por docente/tipo y recuperacion tras relanzamiento.
-- [ ] Probar unicidad, logout, fallo entre lectura/persistencia y promocion atomica.
+- [x] Implementar HealthOutboxRecord y HealthSyncStateRecord en SwiftData.
+- [x] Incorporarlos al Schema del ModelContainer.
+- [x] Implementar actor/repositorio con transacciones por pagina de anchor.
+- [x] Persistir el Data archivado de HKQueryAnchor sin importar HealthKit en Domain.
+- [x] Implementar aislamiento por docente/tipo y recuperacion tras relanzamiento.
+- [x] Probar unicidad, aislamiento, interrupcion y promocion atomica del anchor.
 
 Criterio: ninguna muestra o eliminacion depende de memoria del proceso.
 

@@ -27,3 +27,34 @@ public enum HealthSyncConstants {
     public static let maximumBodyBytes = 10 * 1_024 * 1_024
     public static let maximumAdditionalMetadataBytes = 64 * 1_024
 }
+
+public enum HealthSyncState: String, Codable, Sendable {
+    case pending = "PENDING"
+    case syncing = "SYNCING"
+    case error = "ERROR"
+}
+
+public struct PendingHealthOperation: Sendable, Identifiable {
+    public let id: UUID
+    public let dataType: HealthDataType
+    public let operation: AppleHealthOperationDTO
+    public let generationID: UUID
+    public let attemptCount: Int
+}
+
+public enum HealthPersistenceError: Error, Equatable {
+    case pendingAnchorExists
+    case duplicateOperation
+    case invalidStoredData
+    case invalidAcknowledgement
+}
+
+protocol HealthRepository: Sendable {
+    func stage(teacherID: UUID, dataType: HealthDataType, operations: [AppleHealthOperationDTO], nextAnchor: Data) async throws
+    func pendingOperations(teacherID: UUID, dataType: HealthDataType) async throws -> [PendingHealthOperation]
+    func confirmedAnchor(teacherID: UUID, dataType: HealthDataType) async throws -> Data?
+    func beginAttempt(teacherID: UUID, ids: Set<UUID>, at: Date) async throws
+    func finishAttempt(teacherID: UUID, ids: Set<UUID>, functionalError: Bool) async throws
+    func acknowledge(teacherID: UUID, ids: Set<UUID>) async throws
+    func recoverInterruptedAttempts(teacherID: UUID) async throws
+}
