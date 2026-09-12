@@ -152,16 +152,7 @@ actor DefaultLiveSessionService: LiveSessionService, SessionRecovering {
     func synchronize() async throws {
         try await verifyOwner()
         guard !remoteConflict else { throw LiveSessionError.remoteConflict }
-        // Enter the coordinator even when the only records are interrupted
-        // attempts: those are not returned by pendingEvents until recovered.
         try await sync.synchronize(teacherID: teacherID)
-        for _ in 0..<10 {
-            let before = try await tracking.pendingEvents(teacherID: teacherID, limit: 100)
-            guard !before.isEmpty else { return }
-            try await sync.synchronize(teacherID: teacherID)
-            let after = try await tracking.pendingEvents(teacherID: teacherID, limit: 100)
-            if before.map(\.id) == after.map(\.id) { return }
-            try await verifyOwner()
-        }
+        try await verifyOwner()
     }
 }

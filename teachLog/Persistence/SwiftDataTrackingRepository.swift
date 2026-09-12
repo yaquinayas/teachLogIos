@@ -242,7 +242,7 @@ actor SwiftDataTrackingRepository: TrackingRepository {
         guard limit > 0 else { return [] }
         var descriptor = FetchDescriptor<PendingEventRecord>(
             predicate: #Predicate { $0.teacherId == teacherID && $0.syncState == "PENDING" },
-            sortBy: [SortDescriptor(\.sequenceNumber)])
+            sortBy: [SortDescriptor(\.occurredAt), SortDescriptor(\.sequenceNumber)])
         descriptor.fetchLimit = limit
         return try modelContext.fetch(descriptor).map { record in
             let payload = try JSONDecoder().decode(ActivityEvent.self, from: record.payloadData)

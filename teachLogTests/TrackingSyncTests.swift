@@ -12,7 +12,7 @@ private actor TrackingCredentials: CredentialStore {
 }
 
 private actor TrackingTransport: HTTPTransport {
-    enum Mode { case timeoutThenAccepted, foreignAcknowledgement, forbidden, partial, partialRejected }
+    enum Mode { case accepted, timeoutThenAccepted, foreignAcknowledgement, forbidden, partial, noneAccepted, partialRejected }
     private(set) var bodies: [Data] = []
     let mode: Mode
     init(_ mode: Mode) { self.mode = mode }
@@ -30,6 +30,7 @@ private actor TrackingTransport: HTTPTransport {
         switch mode {
         case .foreignAcknowledgement: accepted = [UUID().uuidString]
         case .partial, .partialRejected: accepted = Array(ids.prefix(1))
+        case .noneAccepted: accepted = []
         default: accepted = ids
         }
         let rejected = mode == .partialRejected ? ids.dropFirst().map { RejectedEventDTO(eventId: $0, reason: "Requires review") } : []
@@ -55,7 +56,7 @@ struct TrackingSyncTests {
         return TrackingSyncService(repository: repository, authentication: auth, baseURL: baseURL)
     }
 
-    @Test func ordinaryBatchesStopAtFiftyWithoutLosingRemainder() async throws {
+    @Test func ordinaryBatchesDrainWhileResponsesMakeProgress() async throws {
         let repository = try repository(), teacher = OnboardingTestFixtures.teacherID
         let start = Date(timeIntervalSince1970: 1000)
         for index in 0..<17 {
@@ -64,12 +65,25 @@ struct TrackingSyncTests {
                 activity: .init(id: UUID(), name: nil), at: date)
             _ = try await repository.apply(.sessionCompleted, sessionID: live.id, teacherID: teacher, at: date.addingTimeInterval(1))
         }
-        let transport = TrackingTransport(.partial)
+        let transport = TrackingTransport(.accepted)
         let sync = service(repository, transport: transport)
         try await sync.synchronize()
-        let body = try #require(await transport.bodies.first)
-        #expect(try JSONDecoder().decode(EventBatchRequestDTO.self, from: body).events.count == 50)
-        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100).count == 50)
+        let bodies = await transport.bodies
+        #expect(bodies.count == 2)
+        #expect(try JSONDecoder().decode(EventBatchRequestDTO.self, from: bodies[0]).events.count == 50)
+        #expect(try JSONDecoder().decode(EventBatchRequestDTO.self, from: bodies[1]).events.count == 1)
+        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100).isEmpty)
+    }
+
+    @Test func pendingEventsAreOrderedByOccurrenceThenSequence() async throws {
+        let repository = try repository(), teacher = OnboardingTestFixtures.teacherID
+        for start in [Date(timeIntervalSince1970: 2_000), Date(timeIntervalSince1970: 1_000)] {
+            let session = try await repository.start(teacherID: teacher, contextID: UUID(),
+                activity: .init(id: UUID(), name: nil), at: start)
+            _ = try await repository.apply(.sessionCompleted, sessionID: session.id,
+                teacherID: teacher, at: start.addingTimeInterval(1))
+        }
+        #expect(try await repository.pendingEvents(teacherID: teacher, limit: 100).map(\.sequenceNumber) == [4, 5, 6, 1, 2, 3])
     }
 
     @Test func preparedBatchIsSeparateAndPartialAcknowledgementConfirmsNone() async throws {
@@ -175,12 +189,23 @@ struct TrackingSyncTests {
         #expect(try await repository.pendingEvents(teacherID: OnboardingTestFixtures.teacherID, limit: 100).count == 2)
     }
 
-    @Test func absentIDRemainsPendingAfterPartial200() async throws {
+    @Test func responseWithoutAcknowledgementsStopsAndLeavesBatchPending() async throws {
         let repository = try repository()
         try await seed(repository)
-        let service = service(repository, transport: TrackingTransport(.partial))
+        let transport = TrackingTransport(.noneAccepted)
+        let service = service(repository, transport: transport)
         try await service.synchronize()
-        #expect(try await repository.pendingEvents(teacherID: OnboardingTestFixtures.teacherID, limit: 100).map(\.sequenceNumber) == [2])
+        #expect(await transport.bodies.count == 1)
+        #expect(try await repository.pendingEvents(teacherID: OnboardingTestFixtures.teacherID, limit: 100).map(\.sequenceNumber) == [1, 2])
+    }
+
+    @Test func mismatchedAuthenticatedTeacherSendsNothing() async throws {
+        let repository = try repository()
+        try await seed(repository)
+        let transport = TrackingTransport(.accepted)
+        try await service(repository, transport: transport).synchronize(teacherID: UUID())
+        #expect(await transport.bodies.isEmpty)
+        #expect(try await repository.pendingEvents(teacherID: OnboardingTestFixtures.teacherID, limit: 100).count == 2)
     }
 
     @Test func forbiddenStopsWithoutAutomaticRetry() async throws {

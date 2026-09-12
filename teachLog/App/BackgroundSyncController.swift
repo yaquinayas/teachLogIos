@@ -11,7 +11,7 @@ actor BackgroundSyncPolicy {
             return 15 * 60
         case .recoverableFailure, .expired:
             recoverableFailures += 1
-            return min(6 * 60 * 60, 30 * 60 * pow(2, Double(recoverableFailures - 1)))
+            return min(6 * 60 * 60, 10 * pow(2, Double(recoverableFailures - 1)))
         case .functionalFailure:
             recoverableFailures = 0
             return nil
