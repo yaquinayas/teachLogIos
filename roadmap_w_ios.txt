@@ -297,7 +297,11 @@ W00 — Confirmacion del contrato ejecutable
 - [x] Confirmar que unit se envia y el backend valida count/min o count.
 - [x] Confirmar que additional_metadata se omite o se envia como objeto; nunca null.
 - [x] Fijar ventana historica inicial igual a Android: ultimos 30 dias.
-- [ ] Ejecutar request manual valido y casos de error contra el servicio local.
+- [x] Ejecutar request manual valido y casos de error contra el servicio local.
+
+Validacion local 2026-09-12: UPSERT autenticado aceptado, reintento idempotente
+IGNORED, DELETE confirmado, unidad invalida y batch vacio rechazados con 400, y
+request sin token rechazado con 401. El registro de prueba fue eliminado.
 
 Criterio: fixtures JSON definitivos y ninguna ambiguedad que cambie los DTO.
 
