@@ -33,8 +33,12 @@ struct ProfileView: View {
                     if let health = model.health {
                         LabeledContent("Disponibilidad", value: health.available ? "Disponible" : "No disponible")
                         LabeledContent("Estado", value: healthLabel(health.state))
-                        if let date = health.lastSuccessfulSyncAt {
-                            LabeledContent("Última sincronización") { Text(date, style: .relative) }
+                        LabeledContent("Última sincronización") {
+                            if let date = health.lastSuccessfulSyncAt {
+                                Text(date, format: .dateTime.hour().minute())
+                            } else {
+                                Text("Nunca sincronizado")
+                            }
                         }
                         if health.available {
                             Button(health.state == .notConfigured ? "Conectar Apple Health" : "Sincronizar ahora") {
