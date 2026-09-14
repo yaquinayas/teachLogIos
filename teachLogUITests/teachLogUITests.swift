@@ -32,6 +32,14 @@ final class teachLogUITests: XCTestCase {
         XCTAssertTrue(app.secureTextFields["login.password"].exists)
         XCTAssertFalse(app.buttons["login.submit"].isEnabled)
 
+        app.secureTextFields["login.password"].tap()
+        app.secureTextFields["login.password"].typeText("password123")
+        app.buttons["login.password.visibility"].tap()
+        XCTAssertTrue(app.textFields["login.password"].exists)
+        XCTAssertEqual(app.textFields["login.password"].value as? String, "password123")
+        app.buttons["login.password.visibility"].tap()
+        XCTAssertTrue(app.secureTextFields["login.password"].exists)
+
         // Use XCTAssert and related functions to verify your tests produce the correct results.
         // XCUIAutomation Documentation
         // https://developer.apple.com/documentation/xcuiautomation

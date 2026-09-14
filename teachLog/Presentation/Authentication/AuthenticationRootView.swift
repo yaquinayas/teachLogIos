@@ -4,6 +4,7 @@ struct AuthenticationRootView: View {
     @Bindable var model: AppSessionModel
     @State private var email = ""
     @State private var password = ""
+    @State private var passwordVisible = false
     @State private var didRestore = false
 
     var body: some View {
@@ -29,9 +30,29 @@ struct AuthenticationRootView: View {
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .accessibilityIdentifier("login.email")
-                            SecureField("Contraseña", text: $password)
+                            HStack {
+                                Group {
+                                    if passwordVisible {
+                                        TextField("Contraseña", text: $password)
+                                    } else {
+                                        SecureField("Contraseña", text: $password)
+                                    }
+                                }
                                 .textContentType(.password)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
                                 .accessibilityIdentifier("login.password")
+
+                                Button {
+                                    passwordVisible.toggle()
+                                } label: {
+                                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                                        .frame(minWidth: 44, minHeight: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(passwordVisible ? "Ocultar contraseña" : "Mostrar contraseña")
+                                .accessibilityIdentifier("login.password.visibility")
+                            }
                         }
                         if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
                         Button {
@@ -40,10 +61,17 @@ struct AuthenticationRootView: View {
                             Task { await model.login(email: email, password: submittedPassword) }
                         } label: {
                             HStack {
-                                Text("Ingresar")
-                                if model.isBusy { ProgressView() }
+                                Spacer()
+                                if model.isBusy { ProgressView().tint(.white) }
+                                Text(model.isBusy ? "Ingresando" : "Ingresar")
+                                    .fontWeight(.semibold)
+                                Spacer()
                             }
+                            .frame(minHeight: 28)
                         }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("login.submit")
                         .disabled(model.isBusy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
                     }
