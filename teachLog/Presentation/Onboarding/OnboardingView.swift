@@ -13,7 +13,14 @@ struct OnboardingView: View {
                         let binding = Binding(get: { answers[field.id, default: ""] }, set: { answers[field.id] = $0 })
                         switch field.kind {
                         case .text:
-                            TextField(field.label, text: binding)
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(field.label)
+                                    .font(.body)
+                                TextField("Respuesta", text: binding)
+                                    .textFieldStyle(.roundedBorder)
+                                    .accessibilityLabel(field.label)
+                            }
+                            .padding(.vertical, 4)
                         case .selection(let options):
                             Picker(field.label, selection: binding) {
                                 Text("Seleccionar").tag("")
