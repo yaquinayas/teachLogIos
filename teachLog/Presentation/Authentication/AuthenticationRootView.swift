@@ -72,6 +72,7 @@ struct AuthenticationRootView: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
                         .accessibilityIdentifier("login.submit")
                         .disabled(model.isBusy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
                     }
