@@ -1,0 +1,113 @@
+EJEMPLO POST APPLE HEALTH
+=========================
+
+Endpoint:
+
+POST /health-data/apple-health/batch
+
+Headers:
+
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+Ejemplo con frecuencia cardiaca, pasos y una eliminacion:
+
+curl -X POST http://<HOST_BACKEND>:8084/health-data/apple-health/batch \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "operations": [
+      {
+        "operation": "UPSERT",
+        "data_type": "HEART_RATE",
+        "record": {
+          "apple_health_sample_id": "8d0d9f1e-1111-2222-3333-444444444444",
+          "start_at": "2026-09-14T14:00:00.000Z",
+          "end_at": "2026-09-14T14:00:00.000Z",
+          "data_origin": "com.apple.health",
+          "value": 78.25,
+          "unit": "count/min",
+          "was_user_entered": false,
+          "source_revision": {
+            "name": "Apple Watch",
+            "bundle_identifier": "com.apple.health",
+            "version": "11.0",
+            "product_type": "Watch",
+            "operating_system_version": "11.0.0"
+          },
+          "device": {
+            "name": "Apple Watch",
+            "manufacturer": "Apple Inc.",
+            "model": "Watch",
+            "hardware_version": "1.0",
+            "software_version": "11.0"
+          },
+          "time_zone": "America/Bogota",
+          "additional_metadata": {}
+        }
+      },
+      {
+        "operation": "UPSERT",
+        "data_type": "STEPS",
+        "record": {
+          "apple_health_sample_id": "45d8ab72-1111-2222-3333-444444444444",
+          "start_at": "2026-09-14T13:00:00.000Z",
+          "end_at": "2026-09-14T14:00:00.000Z",
+          "data_origin": "com.huami.watch.hmwatchmanager",
+          "value": 842,
+          "unit": "count",
+          "source_revision": {
+            "name": "Zepp",
+            "bundle_identifier": "com.huami.watch.hmwatchmanager",
+            "version": "9.0.0"
+          },
+          "additional_metadata": {}
+        }
+      },
+      {
+        "operation": "DELETE",
+        "data_type": "STEPS",
+        "apple_health_sample_id": "55d8ab72-1111-2222-3333-444444444444"
+      }
+    ]
+  }'
+
+Respuesta valida de ejemplo:
+
+{
+  "results": [
+    {
+      "operation_index": 0,
+      "data_type": "HEART_RATE",
+      "apple_health_sample_id": "8d0d9f1e-1111-2222-3333-444444444444",
+      "status": "ACCEPTED"
+    },
+    {
+      "operation_index": 1,
+      "data_type": "STEPS",
+      "apple_health_sample_id": "45d8ab72-1111-2222-3333-444444444444",
+      "status": "ACCEPTED"
+    },
+    {
+      "operation_index": 2,
+      "data_type": "STEPS",
+      "apple_health_sample_id": "55d8ab72-1111-2222-3333-444444444444",
+      "status": "DELETED"
+    }
+  ]
+}
+
+Notas del contrato actual:
+
+- El backend obtiene teacher_id del claim sub del JWT; no se envia en el body.
+- El batch admite entre 1 y 1000 operaciones y hasta 10 MiB.
+- En UPSERT, record es obligatorio y apple_health_sample_id va dentro de record.
+- En DELETE, record se omite y apple_health_sample_id va en la operacion.
+- unit es obligatorio: count/min para HEART_RATE y count para STEPS.
+- additional_metadata se envia como objeto o se omite; nunca se envia null.
+- Los opcionales ausentes se omiten del JSON generado por la app.
+- data_origin, source_revision y device provienen de HealthKit. Los valores de
+  Apple Watch y Zepp mostrados arriba son ilustrativos; los valores reales dependen
+  de lo que cada fuente registre en HealthKit.
+- Un reintento identico puede responder IGNORED y sigue siendo una confirmacion
+  valida de la operacion.
