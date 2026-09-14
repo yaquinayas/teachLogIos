@@ -4,6 +4,7 @@ struct ProfileView: View {
     @Bindable var model: ProfileViewModel
     let isBusy: Bool
     let logout: () async -> Void
+    @State private var confirmLogout = false
 
     var body: some View {
         Form {
@@ -56,7 +57,7 @@ struct ProfileView: View {
             } else if model.loading { ProgressView("Cargando perfil") }
             if let error = model.errorMessage { Text(error).foregroundStyle(.red); Button("Reintentar") { Task { await model.load() } } }
             Section {
-                Button("Cerrar sesión", role: .destructive) { Task { await logout() } }
+                Button("Cerrar sesión", role: .destructive) { confirmLogout = true }
                     .accessibilityIdentifier("profile.logout")
                     .disabled(isBusy)
             }
@@ -64,6 +65,13 @@ struct ProfileView: View {
         .navigationTitle("Perfil")
         .refreshable { await model.load() }
         .task { await model.load() }
+        .alert("¿Cerrar sesión?", isPresented: $confirmLogout) {
+            Button("Cancelar", role: .cancel) {}
+            Button("Cerrar sesión", role: .destructive) { Task { await logout() } }
+                .accessibilityIdentifier("profile.logout.confirm")
+        } message: {
+            Text("Tendrás que iniciar sesión nuevamente para acceder a tu cuenta.")
+        }
     }
 
     private func healthLabel(_ state: HealthConnectionState) -> String {

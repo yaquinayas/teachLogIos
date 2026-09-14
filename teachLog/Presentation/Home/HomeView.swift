@@ -103,10 +103,6 @@ struct HomeView: View {
         .scrollContentBackground(.hidden)
         .background(TeachLogColors.screenBackground(for: colorScheme))
         .navigationTitle("Inicio")
-        .toolbar {
-            Button { Task { await model.refresh() } } label: { Label("Actualizar", systemImage: "arrow.clockwise") }
-                .disabled(model.isRefreshing || model.isWorking)
-        }
         .refreshable { await model.refresh() }
         .task { await model.refresh() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.refresh() } } }

@@ -31,6 +31,8 @@ final class SuggestionsAndProfileUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Programación"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["profile.onboarding"].label.contains("Completada"))
         app.buttons["profile.logout"].tap()
+        XCTAssertTrue(app.alerts["¿Cerrar sesión?"].waitForExistence(timeout: 5))
+        app.alerts.buttons["Cerrar sesión"].tap()
         XCTAssertTrue(app.buttons["login.submit"].waitForExistence(timeout: 10))
     }
 }
