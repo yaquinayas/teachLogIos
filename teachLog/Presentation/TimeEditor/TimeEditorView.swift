@@ -41,7 +41,12 @@ struct TimeEditorView: View {
                                 LabeledContent("Duración", value: periodDuration(period))
                                 Button("Distribuir este periodo") { model.distribute(periodID: period.id) }
                                     .buttonStyle(.bordered)
+                                    .disabled(!model.canDistribute(periodID: period.id))
                                     .accessibilityIdentifier("editor.period.\(period.id)")
+                                if period.endedAt.timeIntervalSince(period.startedAt) < 120 {
+                                    Text("Se necesitan al menos 2 minutos completos (120 segundos) para distribuir este periodo.")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
                             }
                             .padding(.vertical, 6)
                         }

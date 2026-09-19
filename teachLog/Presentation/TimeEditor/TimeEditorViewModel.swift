@@ -46,6 +46,11 @@ import Observation
     func name(for period: DraftActivityPeriod) -> String {
         period.activity?.name ?? activityNames[period.id] ?? (period.activity == nil ? "Sin clasificar" : "Actividad sin nombre disponible")
     }
+    func canDistribute(periodID: UUID) -> Bool {
+        guard enabled, !isBusy, preparedState == nil,
+              let period = draft?.periods.first(where: { $0.id == periodID }) else { return false }
+        return period.endedAt.timeIntervalSince(period.startedAt) >= 120
+    }
     func deactivate() { enabled = false; draft = nil; preparedState = nil; distribution = nil; activityNames = [:]; errorMessage = nil }
 
     func load() async {
@@ -62,7 +67,7 @@ import Observation
         }
     }
     func distribute(periodID: UUID) {
-        guard enabled, !isBusy, let draft else { return }
+        guard canDistribute(periodID: periodID), let draft else { return }
         do { distribution = try .init(draft: draft.distribution(periodID: periodID)) }
         catch { handle(error) }
     }

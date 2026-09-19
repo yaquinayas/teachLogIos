@@ -47,8 +47,8 @@ private actor EditorStub: SessionTimeEditing {
         #expect(await service.discarded == false)
     }
 
-    private func draft() throws -> SessionEditDraft {
-        let id = UUID(), start = Date(timeIntervalSince1970: 1000), end = Date(timeIntervalSince1970: 1100)
+    private func draft(duration: TimeInterval = 100) throws -> SessionEditDraft {
+        let id = UUID(), start = Date(timeIntervalSince1970: 1000), end = start.addingTimeInterval(duration)
         return try SessionEditDraft(session: .init(id: id, captureMode: .live, state: .completed,
             startedAt: start, endedAt: end,
             segments: [.init(id: UUID(), sessionId: id, activity: .init(id: UUID(), name: "Preparación"), startedAt: start, endedAt: end)],
@@ -88,7 +88,7 @@ private actor EditorStub: SessionTimeEditing {
         #expect(sameSelection.draft.periods.last?.activity == activity)
     }
     @Test func deactivationClearsDraftAndPreventsActions() async throws {
-        let draft = try draft(), service = EditorStub(draft: draft)
+        let draft = try draft(duration: 120), service = EditorStub(draft: draft)
         let model = TimeEditorViewModel(sessionID: draft.original.id, service: service, makePicker: { _ in fatalError("Unused picker") })
         await model.load()
         model.distribute(periodID: draft.periods[0].id)
@@ -99,5 +99,18 @@ private actor EditorStub: SessionTimeEditing {
         await model.save()
         #expect(model.draft == nil && model.distribution == nil && !model.didSave)
         #expect(model.activityNames.isEmpty)
+    }
+
+    @Test func distributionRequiresTwoCompleteMinutes() async throws {
+        for (duration, allowed) in [(119.999, false), (120.0, true)] {
+            let draft = try draft(duration: duration)
+            let model = TimeEditorViewModel(sessionID: draft.original.id, service: EditorStub(draft: draft),
+                                            makePicker: { _ in fatalError("Unused picker") })
+            await model.load()
+            let periodID = try #require(model.draft?.periods.first?.id)
+            #expect(model.canDistribute(periodID: periodID) == allowed)
+            model.distribute(periodID: periodID)
+            #expect((model.distribution != nil) == allowed)
+        }
     }
 }
