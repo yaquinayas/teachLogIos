@@ -453,8 +453,8 @@ No se copiara iosProject/Sources/Health/HealthKitRecordMapper.swift al target.
   debe enviar null/ausente segun contrato, no fabricar valores.
 - Apple Health puede contener datos duplicados logicamente entre aplicaciones y
   ecosistemas. El backend decidio conservarlos sin deduplicacion automatica.
-- Produccion aun requiere WEARABLE_BASE_URL HTTPS real, firma y configuracion de
-  privacidad antes de distribuir.
+- Produccion tiene WEARABLE_BASE_URL HTTPS configurada; firma y configuracion de
+  privacidad siguen pendientes antes de distribuir.
 
 
 15. ACTUALIZACIONES DOCUMENTALES POSTERIORES

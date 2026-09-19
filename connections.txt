@@ -9,13 +9,12 @@ ONBOARDING_FORM_ID=95f48595-f408-4dcc-923a-f17c72ea843b
 URLS DE PRODUCCIÓN
 ------------------
 
-# No están definidas actualmente en el repositorio ni en local.properties.
-# Sustituir PENDIENTE_URL_PRODUCCION antes de configurar un build de producción.
+# Configuradas en teachLog/Configuration/Release.xcconfig.
 
-AUTH_BASE_URL=PENDIENTE_URL_PRODUCCION
-FORMS_BASE_URL=PENDIENTE_URL_PRODUCCION
-TRACKING_BASE_URL=PENDIENTE_URL_PRODUCCION
-WEARABLE_BASE_URL=PENDIENTE_URL_PRODUCCION
+AUTH_BASE_URL=https://authservice-345918349432.us-central1.run.app/
+FORMS_BASE_URL=https://formservice-345918349432.europe-west1.run.app/
+TRACKING_BASE_URL=https://v2-activitytrack-345918349432.us-central1.run.app/
+WEARABLE_BASE_URL=https://wearableservice-345918349432.us-central1.run.app/
 
 PUERTOS UTILIZADOS EN DESARROLLO LOCAL
 --------------------------------------

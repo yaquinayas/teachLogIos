@@ -764,8 +764,8 @@ Archivos creados/modificados y finalidad:
 - teachLog/Configuration/Debug.xcconfig: localhost predeterminado, override opcional
   desde Debug.local.xcconfig y puertos 8080/8081/8082/8084. El archivo local se
   ignora en Git para no versionar una IP privada que cambia entre redes.
-- teachLog/Configuration/Release.xcconfig: variables de producción aún pendientes;
-  el validador impide tratarlas como URLs utilizables.
+- teachLog/Configuration/Release.xcconfig: URLs HTTPS de producción configuradas
+  para Auth, Forms, Tracking y Wearables; el validador exige HTTPS en Release.
 - teachLog/Configuration/Info-Debug.plist: variables y permiso ATS limitado a
   conexiones locales para soportar simulador y dispositivo físico en Debug.
 - teachLog/Configuration/Info-Release.plist: variables sin excepción ATS.
