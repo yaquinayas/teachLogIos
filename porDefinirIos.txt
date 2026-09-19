@@ -33,7 +33,7 @@ provisional de iosProject/Sources/Health/HealthKitRecordMapper.swift.
    Mantener anchor independiente por docente/tipo. Persistir operaciones antes
    de avanzar lectura; acordar anchor pendiente frente a anchor confirmado por
    ACK completo, caída/reinicio, eliminación y reapertura del mismo usuario.
-   Confirmar ventana inicial de 30 días y política de retención/relectura.
+   Confirmar ventana inicial de 15 días y política de retención/relectura.
 
 6. Validación de entrega
    Requiere pruebas del contrato en backend y de HealthKit en iPhone físico,
@@ -165,7 +165,7 @@ Ante caída o reinicio, reanudar desde la outbox persistida.
 En logout, conservar anchors y operaciones aislados por docente.
 9.
 En cambio de usuario, nunca reutilizar el anchor del usuario anterior.
-Se confirma una lectura inicial de 30 días.
+Se confirma una lectura inicial de 15 días para iOS.
 Retención:
 •
 Operaciones: hasta recibir ACK definitivo.
@@ -173,7 +173,7 @@ Operaciones: hasta recibir ACK definitivo.
 UUID, tipo, primera lectura y estado de sincronización: mientras la integración esté activa.
 •
 Anchors: mientras exista el estado local de esa cuenta.
-Después de una reinstalación se pierde el anchor local y se vuelve a leer la ventana de 30 días. Esto permite UPSERT idempotente por UUID, pero no garantiza recuperar eliminaciones antiguas, porque HealthKit puede descartar sus objetos de eliminación. Esta limitación debe aceptarse explícitamente o resolverse mediante reconciliación en backend. Apple indica que los objetos eliminados son temporales. HKDeletedObject — Apple
+Después de una reinstalación se pierde el anchor local y se vuelve a leer la ventana de 15 días. Esto permite UPSERT idempotente por UUID, pero no garantiza recuperar eliminaciones antiguas, porque HealthKit puede descartar sus objetos de eliminación. Esta limitación debe aceptarse explícitamente o resolverse mediante reconciliación en backend. Apple indica que los objetos eliminados son temporales. HKDeletedObject — Apple
 Las consultas ancladas devuelven muestras y eliminaciones posteriores al anchor suministrado. HKAnchoredObjectQuery — Apple
 6.
 Validación de entrega

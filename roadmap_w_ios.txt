@@ -296,7 +296,7 @@ W00 — Confirmacion del contrato ejecutable
 - [x] Confirmar tipos/nullability y deny_unknown_fields de todos los opcionales.
 - [x] Confirmar que unit se envia y el backend valida count/min o count.
 - [x] Confirmar que additional_metadata se omite o se envia como objeto; nunca null.
-- [x] Fijar ventana historica inicial igual a Android: ultimos 30 dias.
+- [x] Fijar ventana historica inicial iOS: ultimos 15 dias (decision 2026-09-18).
 - [x] Ejecutar request manual valido y casos de error contra el servicio local.
 
 Validacion local 2026-09-12: UPSERT autenticado aceptado, reintento idempotente
@@ -333,7 +333,7 @@ W03 — Autorizacion, lectura y mapping
 - [x] Añadir NSHealthShareUsageDescription especifica; no añadir permiso de escritura.
 - [x] Implementar HealthKitClient detras de protocolos fuera de Domain.
 - [x] Preparar solicitud exclusiva de heartRate y stepCount para accion contextual.
-- [x] Implementar carga inicial de 30 dias y consultas incrementales paginadas por tipo.
+- [x] Implementar carga inicial de 15 dias y consultas incrementales paginadas por tipo.
 - [x] Mapear sourceRevision, device y metadata aprobada.
 - [x] Persistir HKDeletedObject con el tipo de su query.
 

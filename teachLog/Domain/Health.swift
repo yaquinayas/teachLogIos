@@ -22,7 +22,7 @@ public enum HealthUnit: String, Codable, Sendable {
 }
 
 public enum HealthSyncConstants {
-    public static let initialHistoryDays = 30
+    public static let initialHistoryDays = 15
     public static let maximumBatchOperations = 1_000
     public static let maximumBodyBytes = 10 * 1_024 * 1_024
     public static let maximumAdditionalMetadataBytes = 64 * 1_024

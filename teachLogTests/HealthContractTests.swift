@@ -8,7 +8,7 @@ struct HealthContractTests {
     @Test func appleHealthEndpointUsesDedicatedPath() {
         #expect(TeachLogEndpoint.appleHealthBatch.method == .post)
         #expect(TeachLogEndpoint.appleHealthBatch.path == "health-data/apple-health/batch")
-        #expect(HealthSyncConstants.initialHistoryDays == 30)
+        #expect(HealthSyncConstants.initialHistoryDays == 15)
     }
 
     @Test func encodesHeartRateContractAndOmitsAbsentOptionals() throws {
