@@ -14,17 +14,20 @@ final class AppSessionModel {
     var errorMessage: String?
     private let authentication: any AuthenticationRepository
     private let onboarding: any OnboardingRepository
+    private let onSessionEnded: (@MainActor () -> Void)?
     private var submissionID = UUID()
     private let makeHome: (@MainActor () async throws -> HomeViewModel)?
     private let makeHistory: (@MainActor () async throws -> HistoryViewModel)?
     private let makeProfile: (@MainActor () async throws -> ProfileViewModel)?
 
     init(authentication: any AuthenticationRepository, onboarding: any OnboardingRepository,
+         onSessionEnded: (@MainActor () -> Void)? = nil,
          makeHome: (@MainActor () async throws -> HomeViewModel)? = nil,
          makeHistory: (@MainActor () async throws -> HistoryViewModel)? = nil,
          makeProfile: (@MainActor () async throws -> ProfileViewModel)? = nil) {
         self.authentication = authentication
         self.onboarding = onboarding
+        self.onSessionEnded = onSessionEnded
         self.makeHome = makeHome
         self.makeHistory = makeHistory
         self.makeProfile = makeProfile
@@ -75,6 +78,7 @@ final class AppSessionModel {
         defer { isBusy = false }
         do {
             try await authentication.logout()
+            onSessionEnded?()
             home?.deactivate(); home = nil
             history?.deactivate(); history = nil
             profile?.deactivate(); profile = nil
@@ -105,6 +109,7 @@ final class AppSessionModel {
             home?.deactivate()
             let value = try await makeHome()
             value.onAuthenticationLost = { [weak self] in
+                self?.onSessionEnded?()
                 self?.home?.deactivate(); self?.home = nil
                 self?.history?.deactivate(); self?.history = nil
                 self?.resetForm(); self?.route = .login
@@ -114,6 +119,7 @@ final class AppSessionModel {
         history?.deactivate()
         history = try await makeHistory?()
         history?.onAuthenticationLost = { [weak self] in
+            self?.onSessionEnded?()
             self?.home?.deactivate(); self?.home = nil
             self?.history?.deactivate(); self?.history = nil
             self?.resetForm(); self?.route = .login

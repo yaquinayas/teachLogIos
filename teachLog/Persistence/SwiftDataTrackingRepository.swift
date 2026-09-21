@@ -96,6 +96,16 @@ actor SwiftDataTrackingRepository: TrackingRepository {
         descriptor.fetchLimit = limit
         return try modelContext.fetch(descriptor).map(domain)
     }
+    func hasNonCancelledSession(teacherID: UUID, overlapping interval: DateInterval) throws -> Bool {
+        let start = interval.start
+        let end = interval.end
+        let descriptor = FetchDescriptor<SessionRecord>(predicate: #Predicate {
+            $0.teacherId == teacherID && $0.state != "CANCELLED" && $0.startedAt < end
+        })
+        return try modelContext.fetch(descriptor).contains { record in
+            record.endedAt.map { $0 > start } ?? true
+        }
+    }
     func syncState(sessionID: UUID, teacherID: UUID) throws -> SyncState {
         let records = try modelContext.fetch(FetchDescriptor<PendingEventRecord>(predicate: #Predicate { $0.teacherId == teacherID && $0.sessionId == sessionID }))
         let states = try records.map { record in

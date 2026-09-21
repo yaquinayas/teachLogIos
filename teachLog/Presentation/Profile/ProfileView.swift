@@ -54,6 +54,34 @@ struct ProfileView: View {
                     }
                     if model.healthBusy { ProgressView("Sincronizando datos de salud") }
                 }
+                if let reminder = model.reminder {
+                    Section("Recordatorio diario") {
+                        Toggle("Recordar registrar actividades", isOn: Binding(
+                            get: { reminder.settings.isEnabled },
+                            set: { value in Task { await model.setReminderEnabled(value) } }
+                        ))
+                        .disabled(model.reminderBusy)
+                        .accessibilityIdentifier("profile.dailyReminder.enabled")
+                        DatePicker(
+                            "Hora",
+                            selection: Binding(
+                                get: { reminderDate(reminder.settings.time) },
+                                set: { value in Task { await model.updateReminderTime(value) } }
+                            ),
+                            displayedComponents: .hourAndMinute
+                        )
+                        .disabled(model.reminderBusy)
+                        .accessibilityIdentifier("profile.dailyReminder.time")
+                        if reminder.authorization == .denied {
+                            Text("Las notificaciones están desactivadas en Configuración de iOS.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("Si ese día no hay sesiones registradas, TeachLog intentará avisarte a esta hora. iOS puede retrasar la entrega.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             } else if model.loading { ProgressView("Cargando perfil") }
             if let error = model.errorMessage { Text(error).foregroundStyle(.red); Button("Reintentar") { Task { await model.load() } } }
             Section {
@@ -81,5 +109,9 @@ struct ProfileView: View {
         case .syncing: "Sincronizando"
         case .requiresReview: "Requiere revisión"
         }
+    }
+
+    private func reminderDate(_ time: DailyActivityReminderTime) -> Date {
+        Calendar.autoupdatingCurrent.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: Date()) ?? Date()
     }
 }

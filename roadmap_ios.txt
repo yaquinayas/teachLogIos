@@ -2067,3 +2067,29 @@ Estado: IMPLEMENTADA.
 - Validación: reproducción UI con sesión de 30 minutos, duración reducida a 15,
   segunda card clasificada y confirmación habilitada; 13 pruebas unitarias y 3
   escenarios UI correctos en iPhone 17 Simulator.
+
+FUNCIONALIDAD — RECORDATORIO DIARIO DE ACTIVIDADES — 2026-09-20
+Estado: IMPLEMENTADA.
+- Perfil permite activar un recordatorio, desactivado por defecto, y seleccionar
+  una hora local. La hora inicial es 20:00; al estar desactivado no se programa
+  nada. La preferencia se guarda localmente y se separa por usuario.
+- La autorización de alertas y sonido se solicita únicamente al activar la
+  opción. La preferencia no se sincroniza con backend.
+- Una BGAppRefreshTask se solicita para la próxima hora configurada. Si la hora
+  del día ya pasó, la primera fecha elegible es el día siguiente.
+- Al ejecutarse, la tarea consulta exclusivamente la persistencia local. Una
+  sesión no cancelada que se solape con el día calendario, aunque esté activa o
+  pendiente de sincronización, evita publicar la notificación.
+- Cuando no existe una sesión, se publica una notificación local visible y con
+  sonido. Al tocarla se abre Inicio y “Registrar actividad pasada”. Vibración y
+  otros indicadores dependen de la configuración administrada por iOS.
+- Cambiar la hora reprograma la tarea. Cerrar sesión cancela la tarea y elimina
+  notificaciones pendientes o entregadas sin borrar la preferencia del usuario.
+- BGTaskScheduler es oportunista: `earliestBeginDate` impide una ejecución
+  anterior, pero iOS puede retrasarla o no concederla. Por ello la interfaz
+  informa que la entrega puede demorarse.
+- No consulta HealthKit ni la red. Quedan fuera del MVP los días configurables,
+  múltiples horarios, calendarios laborales y sincronización entre dispositivos.
+- Validación: compilación limpia correcta, 3 pruebas específicas y suite unitaria
+  completa correctas en iPhone 17 Simulator. La concesión y puntualidad real de
+  BGTaskScheduler deben comprobarse adicionalmente en un dispositivo físico.

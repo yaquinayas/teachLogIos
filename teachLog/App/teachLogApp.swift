@@ -9,6 +9,7 @@ import SwiftUI
 
 @main
 struct teachLogApp: App {
+    @UIApplicationDelegateAdaptor(TeachLogNotificationDelegate.self) private var notificationDelegate
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @State private var model: AppSessionModel?
@@ -16,6 +17,7 @@ struct teachLogApp: App {
     private let connectivityMonitor: ConnectivityMonitor?
     private let backgroundSync: BackgroundSyncController?
     private let healthBackground: HealthBackgroundDelivery?
+    private let dailyReminder: DailyActivityReminderController?
 
     init() {
         do {
@@ -37,6 +39,9 @@ struct teachLogApp: App {
                 submissions: SwiftDataOnboardingSubmissionStore(modelContainer: container))
             let cache = SwiftDataCatalogCache(modelContainer: container)
             let tracking = SwiftDataTrackingRepository(modelContainer: container)
+            let dailyReminder = DailyActivityReminderController(tracking: tracking)
+            self.dailyReminder = dailyReminder
+            dailyReminder.register()
             let healthRepository = SwiftDataHealthRepository(modelContainer: container)
             let healthReader = HealthKitClient()
             let healthSync = HealthSyncService(repository: healthRepository, authentication: authentication,
@@ -61,7 +66,9 @@ struct teachLogApp: App {
             }
             self.backgroundSync = backgroundSync
             backgroundSync.register()
-            _model = State(initialValue: AppSessionModel(authentication: authentication, onboarding: onboarding, makeHome: {
+            _model = State(initialValue: AppSessionModel(authentication: authentication, onboarding: onboarding, onSessionEnded: {
+                dailyReminder.deactivate()
+            }, makeHome: {
                 let teacherID = try await authentication.teacherID()
                 let remote = DefaultRemoteSessionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
                 let suggestions = DefaultActivitySuggestionRepository(authentication: authentication, baseURL: configuration.trackingBaseURL, teacherID: teacherID)
@@ -104,13 +111,15 @@ struct teachLogApp: App {
                 })
             }, makeProfile: {
                 let teacherID = try await authentication.teacherID()
+                await dailyReminder.activate(teacherID: teacherID)
                 let healthService = DefaultHealthProfileService(teacherID: teacherID, reader: healthReader,
                                                                 repository: healthRepository, sync: healthSync,
                                                                 background: healthBackground)
                 return ProfileViewModel(
                     service: DefaultProfileService(teacherID: teacherID, authentication: authentication,
                         onboarding: onboarding, contexts: contexts, tracking: tracking),
-                    healthService: healthService
+                    healthService: healthService,
+                    reminderService: dailyReminder.service(teacherID: teacherID)
                 )
             }))
         } catch {
@@ -118,6 +127,7 @@ struct teachLogApp: App {
             connectivityMonitor = nil
             backgroundSync = nil
             healthBackground = nil
+            dailyReminder = nil
             _model = State(initialValue: nil)
         }
     }
@@ -132,10 +142,18 @@ struct teachLogApp: App {
                 }
             }
             .tint(colorScheme == .dark ? TeachLogColors.darkPrimary : TeachLogColors.lightPrimary)
-            .task { await syncCoordinator?.enteredForeground() }
+            .task {
+                await syncCoordinator?.enteredForeground()
+                await dailyReminder?.rescheduleForActiveUser()
+            }
             .task { await healthBackground?.startIfConfigured() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await syncCoordinator?.enteredForeground() } }
+                if phase == .active {
+                    Task {
+                        await syncCoordinator?.enteredForeground()
+                        await dailyReminder?.rescheduleForActiveUser()
+                    }
+                }
                 if phase == .background { backgroundSync?.schedule() }
             }
         }

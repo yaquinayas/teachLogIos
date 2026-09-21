@@ -6,6 +6,7 @@ public protocol TrackingRepository: Sendable {
     func activeSession(teacherID: UUID) async throws -> ActivitySession?
     func session(id: UUID, teacherID: UUID) async throws -> ActivitySession
     func recentSessions(teacherID: UUID, limit: Int) async throws -> [ActivitySession]
+    func hasNonCancelledSession(teacherID: UUID, overlapping interval: DateInterval) async throws -> Bool
     func syncState(sessionID: UUID, teacherID: UUID) async throws -> SyncState
     func importRemote(_ session: ActivitySession, teacherID: UUID) async throws
     func importRemote(_ snapshot: RemoteSessionSnapshot, teacherID: UUID) async throws

@@ -22,6 +22,7 @@ import Observation
     var recoveryEditor: TimeEditorViewModel?
     var pendingEditor: TimeEditorViewModel?
     private var continuedSessionID: UUID?
+    private var openRetrospectiveWhenAvailable = false
     private let recoveryService: (any SessionRecovering)?
     private let editorFactory: ((UUID) -> TimeEditorViewModel)?
     private let retrospectiveFactory: (([TeachingContext]) -> RetrospectiveViewModel)?
@@ -34,13 +35,17 @@ import Observation
          makeSuggestions: ((UUID, [ActivityTaxonomyReference]) -> ActivitySuggestionsViewModel)? = nil) {
         self.service = service; contextsRepository = contexts; self.catalog = catalog; self.cache = cache; self.teacherID = teacherID; retrospectiveFactory = makeRetrospective; recoveryService = recovery; editorFactory = makeEditor; suggestionFactory = makeSuggestions
     }
-    func deactivate() { enabled = false; snapshot = nil; contexts = []; retrospective?.deactivate(); retrospective = nil; recoveryEditor?.deactivate(); recoveryEditor = nil; pendingEditor?.deactivate(); pendingEditor = nil; continuedSessionID = nil }
+    func deactivate() { enabled = false; snapshot = nil; contexts = []; retrospective?.deactivate(); retrospective = nil; recoveryEditor?.deactivate(); recoveryEditor = nil; pendingEditor?.deactivate(); pendingEditor = nil; continuedSessionID = nil; openRetrospectiveWhenAvailable = false }
     var canRegisterPast: Bool { enabled && retrospectiveFactory != nil && !contexts.isEmpty }
     func registerPast() {
         guard canRegisterPast, !isWorking, let factory = retrospectiveFactory else { return }
         let model = factory(contexts)
         model.onAuthenticationLost = { [weak self] in self?.deactivate(); self?.onAuthenticationLost?() }
         retrospective = model
+    }
+    func registerPastFromReminder() {
+        openRetrospectiveWhenAvailable = true
+        openRequestedRetrospectiveIfPossible()
     }
     func needsRecovery(_ session: ActivitySession, at now: Date) -> Bool {
         enabled && recoveryService != nil && continuedSessionID != session.id && SessionRecoveryPolicy.requiresRecovery(session, at: now)
@@ -87,6 +92,7 @@ import Observation
         do { try await service.refreshRemote() } catch { handle(error) }
         guard enabled else { return }
         do { try await reload() } catch { handle(error) }
+        openRequestedRetrospectiveIfPossible()
         await synchronize()
     }
     func picker(for selection: Selection) -> ActivityPickerModel {
@@ -137,6 +143,11 @@ import Observation
     private func reload() async throws {
         let value = try await service.snapshot()
         if enabled { snapshot = value }
+    }
+    private func openRequestedRetrospectiveIfPossible() {
+        guard openRetrospectiveWhenAvailable, canRegisterPast else { return }
+        openRetrospectiveWhenAvailable = false
+        registerPast()
     }
     private func handle(_ error: Error) {
         guard enabled else { return }
