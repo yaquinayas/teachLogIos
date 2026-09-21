@@ -147,8 +147,8 @@ struct teachLogApp: App {
                 await dailyReminder?.rescheduleForActiveUser()
             }
             .task { await healthBackground?.startIfConfigured() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
+            .onChange(of: scenePhase) { previous, phase in
+                if AppLifecyclePolicy.shouldSynchronize(from: previous, to: phase) {
                     Task {
                         await syncCoordinator?.enteredForeground()
                         await dailyReminder?.rescheduleForActiveUser()

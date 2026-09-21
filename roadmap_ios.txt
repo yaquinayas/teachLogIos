@@ -2093,3 +2093,12 @@ Estado: IMPLEMENTADA.
 - Validación: compilación limpia correcta, 3 pruebas específicas y suite unitaria
   completa correctas en iPhone 17 Simulator. La concesión y puntualidad real de
   BGTaskScheduler deben comprobarse adicionalmente en un dispositivo físico.
+
+CORRECCIÓN — NAVEGACIÓN TRAS AUTORIZAR NOTIFICACIONES — 2026-09-20
+Estado: IMPLEMENTADA.
+- Cerrar el diálogo de autorización de notificaciones produce una transición
+  `inactive -> active`; ya no se interpreta como regreso desde segundo plano ni
+  dispara sincronización o refresh de credenciales.
+- La sincronización de ciclo de vida se conserva al iniciar la app y al regresar
+  mediante `background -> active`. La navegación entre Inicio, Historial y Perfil
+  no altera la sesión autenticada.
