@@ -14,9 +14,11 @@ private actor HistoryTransport: HTTPTransport {
     let id = UUID()
     let duplicate: Bool
     let eventIDs: [String]
+    let detailTeacherID: UUID
     private(set) var requests: [URLRequest] = []
-    init(duplicate: Bool = false, eventIDs: [String] = [UUID().uuidString, UUID().uuidString]) {
-        self.duplicate = duplicate; self.eventIDs = eventIDs
+    init(duplicate: Bool = false, eventIDs: [String] = [UUID().uuidString, UUID().uuidString],
+         detailTeacherID: UUID = OnboardingTestFixtures.teacherID) {
+        self.duplicate = duplicate; self.eventIDs = eventIDs; self.detailTeacherID = detailTeacherID
     }
     func send(_ request: URLRequest) throws -> HTTPResponse {
         requests.append(request)
@@ -25,7 +27,7 @@ private actor HistoryTransport: HTTPTransport {
             return HTTPResponse(data: try JSONEncoder().encode(ids.map { ["id": $0.uuidString] }), statusCode: 200)
         }
         let start = "2026-09-09T12:00:00Z", end = "2026-09-09T12:01:00Z"
-        let dto = ActivitySessionDetailDTO(id: id.uuidString, teacherId: OnboardingTestFixtures.teacherID.uuidString,
+        let dto = ActivitySessionDetailDTO(id: id.uuidString, teacherId: detailTeacherID.uuidString,
             teachingContextId: UUID().uuidString, period: nil, course: nil, group: nil,
             state: "Completed", captureMode: "LIVE", startedAt: start, endedAt: end, version: 2,
             segments: [], events: [
@@ -45,6 +47,10 @@ private actor RetryingHistoryLoader: HistoryPageLoader {
     }
 }
 
+private actor InconsistentHistoryLoader: HistoryPageLoader {
+    func load(limit: Int, offset: Int) throws -> Int { throw TrackingError.invalidStoredData }
+}
+
 struct RemoteHistoryTests {
     @Test func detailPreservesEventEvidenceAndRejectsInvalidIdentities() async throws {
         let ids = [UUID(), UUID()]
@@ -58,6 +64,13 @@ struct RemoteHistoryTests {
             await #expect(throws: TrackingError.invalidStoredData) {
                 try await remote(invalid).detail(id: invalid.id)
             }
+        }
+    }
+
+    @Test func foreignTeacherInDetailIsDataErrorNotAuthenticationLoss() async {
+        let transport = HistoryTransport(detailTeacherID: UUID())
+        await #expect(throws: TrackingError.invalidStoredData) {
+            try await remote(transport).detail(id: transport.id)
         }
     }
 
@@ -149,5 +162,30 @@ struct RemoteHistoryTests {
         #expect(await loader.offsets == [0, 20, 20])
         #expect(!model.hasMore)
         #expect(model.errorMessage == nil)
+    }
+
+    @MainActor @Test func inconsistentRemoteSessionKeepsAuthenticatedHistoryAvailable() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("history-owner-mismatch-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = SwiftDataTrackingRepository(modelContainer: try TeachLogPersistence.makeContainer(
+            url: directory.appendingPathComponent("test.store")
+        ))
+        let teacher = UUID()
+        let session = try await repository.start(
+            teacherID: teacher,
+            contextID: UUID(),
+            activity: .init(id: UUID(), name: "Local"),
+            at: Date()
+        )
+        let model = HistoryViewModel(repository: repository, teacherID: teacher, pageLoader: InconsistentHistoryLoader())
+        var authenticationLost = false
+        model.onAuthenticationLost = { authenticationLost = true }
+
+        await model.load()
+
+        #expect(!authenticationLost)
+        #expect(model.errorMessage != nil)
+        #expect(model.sessions.map(\.id) == [session.id])
     }
 }

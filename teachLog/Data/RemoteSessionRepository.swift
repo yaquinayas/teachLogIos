@@ -44,7 +44,8 @@ actor DefaultRemoteSessionRepository: RemoteSessions, SessionHistoryRemote {
     func detail(id: UUID) async throws -> RemoteSessionSnapshot {
         let data = try await get("activity-sessions/\(id.uuidString.lowercased())")
         let dto = try BackendJSON.decoder().decode(ActivitySessionDetailDTO.self, from: data)
-        guard UUID(uuidString: dto.id) == id, UUID(uuidString: dto.teacherId) == teacherID else { throw AuthenticationError.sessionChanged }
+        guard UUID(uuidString: dto.id) == id else { throw TrackingError.invalidStoredData }
+        guard UUID(uuidString: dto.teacherId) == teacherID else { throw TrackingError.invalidStoredData }
         return try Self.snapshot(dto)
     }
     static func snapshot(_ dto: ActivitySessionDetailDTO) throws -> RemoteSessionSnapshot {

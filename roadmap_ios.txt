@@ -2102,3 +2102,13 @@ Estado: IMPLEMENTADA.
 - La sincronización de ciclo de vida se conserva al iniciar la app y al regresar
   mediante `background -> active`. La navegación entre Inicio, Historial y Perfil
   no altera la sesión autenticada.
+
+CORRECCIÓN — HISTORIAL CON PROPIETARIO REMOTO INCONSISTENTE — 2026-09-21
+Estado: IMPLEMENTADA.
+- La validación productiva encontró 8 sesiones listadas y 2 detalles cuyo
+  `teacher_id` no coincide con el claim `sub` del JWT del usuario de prueba.
+- Esos detalles no se importan. La inconsistencia se presenta como fallo de datos
+  remotos y se conserva el historial local, sin confundirla con pérdida de la
+  sesión autenticada ni navegar a Login.
+- Los HTTP 401 definitivos y la ausencia real de credenciales mantienen el flujo
+  de cierre de sesión existente.
