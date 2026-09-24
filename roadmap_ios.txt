@@ -2112,3 +2112,14 @@ Estado: IMPLEMENTADA.
   sesión autenticada ni navegar a Login.
 - Los HTTP 401 definitivos y la ausencia real de credenciales mantienen el flujo
   de cierre de sesión existente.
+
+AJUSTE UX — ACTIVIDADES AGRUPADAS POR CATEGORÍA — 2026-09-24
+Estado: IMPLEMENTADO.
+- El selector reutilizado por sesión en vivo, registro retrospectivo y edición
+  temporal muestra una sección por categoría y las actividades correspondientes.
+- Cada actividad presenta nombre y descripción. Cuando el backend no entrega una
+  descripción se muestra “Sin descripción”.
+- Las categorías y sus actividades se ordenan alfabéticamente. Las actividades
+  sin categoría se agrupan al final bajo “Sin categoría”.
+- La sección de actividades recientes se conserva y usa el mismo formato de
+  nombre y descripción.

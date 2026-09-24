@@ -43,8 +43,12 @@ struct ActivityPickerView: View {
                 if !model.recent.isEmpty {
                     Section("Recientes") { ForEach(model.recent) { activityButton($0) } }
                 }
-                Section("Actividades") {
-                    ForEach(model.items) { activityButton($0) }
+                ForEach(model.groupedItems) { group in
+                    Section(group.title) {
+                        ForEach(group.activities) { activityButton($0) }
+                    }
+                }
+                Section {
                     if model.isLoading { ProgressView("Cargando actividades") }
                     else if model.items.isEmpty && model.contextID != nil && model.errorMessage == nil {
                         Text("No hay actividades para esta búsqueda.").foregroundStyle(.secondary)
@@ -82,11 +86,20 @@ struct ActivityPickerView: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(activity.name).foregroundStyle(.primary)
-                if let category = activity.category { Text(category.name).font(.caption).foregroundStyle(.secondary) }
+                Text(activityDescription(activity))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("activity.\(activity.id.uuidString)")
+    }
+    private func activityDescription(_ activity: ActivityDefinition) -> String {
+        let value = activity.description?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value, !value.isEmpty else { return "Sin descripción" }
+        return value
     }
     private func close() {
         if let onClose { onClose() } else { dismiss() }

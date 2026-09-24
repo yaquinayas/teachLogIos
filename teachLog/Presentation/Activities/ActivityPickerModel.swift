@@ -1,6 +1,33 @@
 import Foundation
 import Observation
 
+struct ActivityPickerGroup: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let activities: [ActivityDefinition]
+
+    static func grouped(_ activities: [ActivityDefinition]) -> [ActivityPickerGroup] {
+        let values = Dictionary(grouping: activities) { activity in
+            activity.category?.id.uuidString.lowercased() ?? "uncategorized"
+        }
+        return values.compactMap { id, items in
+            guard let first = items.first else { return nil }
+            return ActivityPickerGroup(
+                id: id,
+                title: first.category?.name ?? "Sin categoría",
+                activities: items.sorted { lhs, rhs in
+                    lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+                }
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.id == "uncategorized" { return false }
+            if rhs.id == "uncategorized" { return true }
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
+    }
+}
+
 @MainActor @Observable final class ActivityPickerModel: Identifiable {
     let id = UUID()
     var contextID: UUID?
@@ -20,6 +47,8 @@ import Observation
     private var generation = UUID()
     var suggestions: ActivitySuggestionsViewModel?
     private let suggestionFactory: ((UUID, [ActivityTaxonomyReference]) -> ActivitySuggestionsViewModel)?
+
+    var groupedItems: [ActivityPickerGroup] { ActivityPickerGroup.grouped(items) }
 
     init(contextID: UUID?, contexts: [TeachingContext], canChangeContext: Bool,
          repository: any ActivityCatalogRepository, cache: any CatalogCache, teacherID: UUID,
